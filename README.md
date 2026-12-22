@@ -31,4 +31,23 @@ npm run validate    # Check HTML, scripts, ES modules, and staging output
 npm run test:e2e    # Run Playwright E2E tests against local static server
 ```
 
-> **Note for the ES6 module refactor:** keep all local asset/script/style references relative (`./css/...`, `./js/...`) rather than root-relative (`/js/...`) so both `same-age.com/` and `same-age.com/dev/` resolve correctly.
+## Project structure
+
+No build step: the browser loads native ES modules directly.
+
+- `index.html` — markup only, plus a tiny inline script that applies the
+  stored theme before first paint (to avoid a flash of the wrong theme).
+- `css/styles.css` — all styles.
+- `js/main.js` — entry point; calls each module's `init…()` function, then
+  runs startup on `DOMContentLoaded`.
+- `js/state.js` — the single shared mutable state object.
+- `js/dom.js` — cached DOM element references.
+- Domain modules: `theme.js`, `dates.js`, `storage.js`, `regions.js`,
+  `overlay.js`, `people.js`, `saved.js`, `feed.js`, `tmdb.js`, `wizard.js`,
+  `detail.js`, `share.js`, and `shared.js` (shared-link landing view).
+  `js/userback.js` is the third-party feedback widget, kept separate.
+
+> Keep all local asset/script/style references relative (`./css/...`,
+> `./js/...`, and relative `import` paths) rather than root-relative
+> (`/js/...`) so both `same-age.com/` and `same-age.com/dev/` resolve
+> correctly.

@@ -1,0 +1,128 @@
+// Overlay history (Back gesture closes the top sheet), toast, and hints.
+
+import {
+  menuPanel,
+  savedPanel,
+  scrollHintEl,
+  searchPanel,
+  toastActionEl,
+  toastEl,
+  toastMsgEl,
+} from "./dom.js";
+import { safeGet, safeSet } from "./storage.js";
+import { hideDetailNow } from "./detail.js";
+
+// ---- UX helpers: overlay history, toast, tip, saving ----
+// Each sheet/panel pushes a history entry so the phone's Back gesture closes
+// the top sheet instead of leaving the app.
+
+const overlayStack = [];
+
+const overlayHiders = {};
+
+export function overlayOpen(key) {
+  if (overlayStack[overlayStack.length - 1] === key) return;
+  overlayStack.push(key);
+  try { history.pushState({ overlay: key }, ""); } catch (e) { /* ignore */ }
+}
+
+export function overlayClose(key) {
+  const hide = overlayHiders[key];
+  const i = overlayStack.lastIndexOf(key);
+  if (i === -1) { if (hide) hide(); return; }
+  if (i === overlayStack.length - 1) {
+    const depth = overlayStack.length;
+    try { history.back(); } catch (e) { overlayStack.pop(); if (hide) hide(); return; }
+    // If the browser never reports the pop, close anyway.
+    setTimeout(() => {
+      if (overlayStack.length === depth && overlayStack[depth - 1] === key) {
+        overlayStack.pop();
+        if (hide) hide();
+      }
+    }, 350);
+    return;
+  }
+  overlayStack.splice(i, 1);
+  if (hide) hide();
+}
+
+// Menu and Saved are siblings: opening one replaces the other instead of stacking.
+
+export function openPanel(key) {
+  const el = key === "menu" ? menuPanel : savedPanel;
+  const otherKey = key === "menu" ? "saved" : "menu";
+  const other = key === "menu" ? savedPanel : menuPanel;
+  if (!other.classList.contains("hidden")) {
+    other.classList.add("hidden");
+    const i = overlayStack.lastIndexOf(otherKey);
+    if (i !== -1) {
+      overlayStack[i] = key;
+      try { history.replaceState({ overlay: key }, ""); } catch (e) { /* ignore */ }
+      el.classList.remove("hidden");
+      return;
+    }
+  }
+  el.classList.remove("hidden");
+  overlayOpen(key);
+}
+
+let toastTimer = null;
+
+let toastUndo = null;
+
+export function showToast(message, actionLabel, onAction) {
+  toastMsgEl.textContent = message;
+  toastUndo = onAction || null;
+  toastActionEl.textContent = actionLabel || "";
+  toastActionEl.style.display = actionLabel ? "" : "none";
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, actionLabel ? 4500 : 2200);
+}
+
+function hideToast() { toastEl.classList.remove("show"); }
+
+export function haptic() {
+  try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) { /* ignore */ }
+}
+
+// ---- First-run tip: shown until dismissed or the first save/open ----
+
+export function showHintIfNeeded() {
+  scrollHintEl.style.display = safeGet("hintSeen") === "1" ? "none" : "flex";
+}
+
+export function dismissHint() {
+  scrollHintEl.style.display = "none";
+  safeSet("hintSeen", "1");
+}
+
+export function initOverlay() {
+  window.addEventListener("popstate", () => {
+    const key = overlayStack.pop();
+    if (key && overlayHiders[key]) overlayHiders[key]();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && overlayStack.length) overlayClose(overlayStack[overlayStack.length - 1]);
+  });
+
+  overlayHiders.menu = () => menuPanel.classList.add("hidden");
+
+  overlayHiders.saved = () => savedPanel.classList.add("hidden");
+
+  overlayHiders.search = () => searchPanel.classList.add("hidden");
+
+  overlayHiders.region = () => document.getElementById("region-panel").classList.add("hidden");
+
+  overlayHiders.detail = () => hideDetailNow();
+
+  toastActionEl.addEventListener("click", () => {
+    const fn = toastUndo;
+    toastUndo = null;
+    hideToast();
+    if (fn) fn();
+  });
+
+  document.getElementById("scroll-hint-close").addEventListener("click", dismissHint);
+}
