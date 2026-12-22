@@ -1,0 +1,17 @@
+{
+  "name": "same-age-movies",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Find movies released when you were your kid's age — static web app with Playwright E2E and GitHub Actions CI/CD.",
+  "scripts": {
+    "validate": "node scripts/validate-site.mjs",
+    "stage": "node scripts/stage-site.mjs . _site",
+    "stage:dev": "node scripts/stage-site.mjs . _site/dev --dev",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1"
+  }
+}

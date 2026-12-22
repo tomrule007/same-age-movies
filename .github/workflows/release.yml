@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-preview:
+    name: Release PR Preview
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate release preview summary
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          {
+            echo "## Release PR Preview (\`$HEAD_REF\` → \`$BASE_REF\`)"
+            echo ""
+            if [ "$HEAD_REF" != "dev" ] && [[ "$HEAD_REF" != hotfix/* ]]; then
+              echo "> **Note:** Expected release PRs to come from \`dev\` (or \`hotfix/*\`). Received \`$HEAD_REF\`."
+              echo ""
+            fi
+            echo "### Commits included"
+            echo ""
+            COMMITS=$(git log --oneline "origin/$BASE_REF..HEAD" || true)
+            if [ -n "$COMMITS" ]; then
+              echo "$COMMITS" | sed 's/^/- /'
+            else
+              echo "_No new commits relative to origin/$BASE_REF._"
+            fi
+            echo ""
+            echo "Merging this PR will deploy \`main\` to **https://same-age.com/** and publish a CalVer GitHub Release."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create CalVer tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASE_TAG="v$(date -u +%Y.%m.%d)"
+          TAG="$BASE_TAG"
+          N=2
+          while git rev-parse "$TAG" >/dev/null 2>&1; do
+            TAG="${BASE_TAG}.${N}"
+            N=$((N + 1))
+          done
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+          gh release create "$TAG" \
+            --title "Same Age Movies $TAG" \
+            --generate-notes
+
+          echo "### Published Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tag: \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live URL: https://same-age.com/" >> "$GITHUB_STEP_SUMMARY"
