@@ -1,0 +1,91 @@
+name: Deploy Pages
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout triggering commit for staging script
+        uses: actions/checkout@v4
+        with:
+          path: tooling-src
+
+      - name: Checkout main (production)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-src
+
+      - name: Check if dev branch exists
+        id: check_dev
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/${{ github.repository }}.git dev > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout dev (preview at /dev/)
+        if: steps.check_dev.outputs.exists == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: dev-src
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Stage production and dev sites
+        run: |
+          node tooling-src/scripts/stage-site.mjs main-src _site
+          if [ "${{ steps.check_dev.outputs.exists }}" = "true" ]; then
+            node tooling-src/scripts/stage-site.mjs dev-src _site/dev --dev
+          fi
+
+      - name: Verify staged artifact
+        run: |
+          test -f _site/index.html
+          test -f _site/CNAME
+          test ! -e _site/package.json
+          test ! -e _site/tests
+          if [ "${{ steps.check_dev.outputs.exists }}" = "true" ]; then
+            test -f _site/dev/index.html
+            test ! -e _site/dev/CNAME
+            grep -q 'noindex, nofollow' _site/dev/index.html
+          fi
+          echo "### Deployed Environments" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Production:** https://same-age.com/ (\`main\` @ \`$(git -C main-src rev-parse --short HEAD)\`)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.check_dev.outputs.exists }}" = "true" ]; then
+            echo "- **Dev preview:** https://same-age.com/dev/ (\`dev\` @ \`$(git -C dev-src rev-parse --short HEAD)\`, noindex)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
