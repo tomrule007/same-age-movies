@@ -64,12 +64,10 @@ jobs:
       - name: Verify staged artifact
         run: |
           test -f _site/index.html
-          test -f _site/CNAME
           test ! -e _site/package.json
           test ! -e _site/tests
           if [ "${{ steps.check_dev.outputs.exists }}" = "true" ]; then
             test -f _site/dev/index.html
-            test ! -e _site/dev/CNAME
             grep -q 'noindex, nofollow' _site/dev/index.html
           fi
           echo "### Deployed Environments" >> "$GITHUB_STEP_SUMMARY"

@@ -40,14 +40,6 @@ for (const file of PUBLIC_FILES) {
   }
 }
 
-// Only include CNAME at the production root (never inside /dev/).
-if (!isDev) {
-  const cnameFrom = path.join(srcDir, "CNAME");
-  if (existsSync(cnameFrom)) {
-    cpSync(cnameFrom, path.join(outDir, "CNAME"));
-  }
-}
-
 for (const dir of PUBLIC_DIRS) {
   const from = path.join(srcDir, dir);
   if (existsSync(from)) {

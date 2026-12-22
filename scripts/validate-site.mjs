@@ -14,7 +14,6 @@ function check(condition, message) {
 // 1. Required public files
 const requiredFiles = [
   "index.html",
-  "CNAME",
   "robots.txt",
   "sitemap.xml",
   "og-image.png",
@@ -24,14 +23,7 @@ for (const file of requiredFiles) {
   check(existsSync(path.join(root, file)), `Missing required file: ${file}`);
 }
 
-// 2. Validate CNAME
-const cnamePath = path.join(root, "CNAME");
-if (existsSync(cnamePath)) {
-  const cname = readFileSync(cnamePath, "utf8").trim();
-  check(cname === "same-age.com", `Unexpected CNAME value: "${cname}" (expected "same-age.com")`);
-}
-
-// 3. Validate index.html inline scripts and local references
+// 2. Validate index.html inline scripts and local references
 const indexPath = path.join(root, "index.html");
 if (existsSync(indexPath)) {
   const html = readFileSync(indexPath, "utf8");
@@ -128,7 +120,6 @@ try {
   );
 
   check(existsSync(path.join(tmpStage, "index.html")), "Staged prod site missing index.html");
-  check(existsSync(path.join(tmpStage, "CNAME")), "Staged prod site missing CNAME");
   check(!existsSync(path.join(tmpStage, "package.json")), "Staged prod site leaked package.json");
   check(!existsSync(path.join(tmpStage, "tests")), "Staged prod site leaked tests/");
   check(!existsSync(path.join(tmpStage, ".github")), "Staged prod site leaked .github/");
@@ -138,7 +129,6 @@ try {
     /<meta\s+name=["']robots["']\s+content=["']noindex,\s*nofollow["']/i.test(devIndex),
     "Staged /dev/index.html is missing noindex, nofollow meta tag"
   );
-  check(!existsSync(path.join(tmpStage, "dev", "CNAME")), "Staged /dev/ must not include CNAME");
   const prodRobots = readFileSync(path.join(tmpStage, "robots.txt"), "utf8");
   check(/^Disallow:\s*\/dev\/?/m.test(prodRobots), "Staged prod robots.txt missing Disallow: /dev/");
 } finally {
