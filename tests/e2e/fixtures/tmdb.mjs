@@ -51,8 +51,48 @@ export function getRelativeTestDates() {
 }
 
 export function buildFixtureMovies(targetYear, targetMonth) {
+  // Release date `deltaMonths` away from the target month (mid-month).
+  const shifted = (deltaMonths) => {
+    const idx = targetYear * 12 + (Number(targetMonth) - 1) + deltaMonths;
+    return `${Math.floor(idx / 12)}-${pad2((idx % 12) + 1)}-15`;
+  };
   return {
     G: [
+      {
+        // Inside the initial ±6-month window, before the target month, so the
+        // closest-match card isn't the first card (keeps ensureEnoughCards
+        // from auto-loading the earlier window before a scroll test runs).
+        id: 1012,
+        title: "Earlier In Window",
+        release_date: shifted(-3),
+        poster_path: "/earlier-in-window.jpg",
+        vote_count: 6000,
+      },
+      {
+        id: 1013,
+        title: "Later In Window",
+        release_date: shifted(3),
+        poster_path: "/later-in-window.jpg",
+        vote_count: 6000,
+      },
+      {
+        // Outside the initial window: only reachable by infinite-scrolling
+        // up into the previous 6-month window.
+        id: 1010,
+        title: "Earlier Window Gem",
+        release_date: shifted(-9),
+        poster_path: "/earlier-gem.jpg",
+        vote_count: 6000,
+      },
+      {
+        // Outside the initial window: only reachable by infinite-scrolling
+        // down into the next 6-month window.
+        id: 1011,
+        title: "Later Window Gem",
+        release_date: shifted(9),
+        poster_path: "/later-gem.jpg",
+        vote_count: 6000,
+      },
       {
         id: 1001,
         title: "Starlight Meadow",

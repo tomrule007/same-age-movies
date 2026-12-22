@@ -197,4 +197,257 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator("#shared-overlay")).toBeHidden();
     expect(page.url()).not.toContain("m=1001");
   });
+
+  test("wizard validates dates, supports Back, region search/change, and default names", async ({ page }) => {
+    const { discoverRequests } = await mockTmdb(page, dates);
+    await page.goto("/");
+
+    await page.locator("#splash-start-btn").click();
+    await expect(page.locator("#wizard-overlay")).toBeVisible();
+    await expect(page.locator("#wizard-back-btn")).toBeHidden();
+
+    // Next with no adult birthday shows the error and stays on step 1
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator("#wizard-adult-error")).toBeVisible();
+    await expect(page.locator(".wizard-panel[data-panel='0']")).toBeVisible();
+
+    // Leave the name blank (defaults to "You") and pick a birthday
+    await page.locator("#wizard-adult-birthday select[aria-label='Month']").selectOption(dates.adultMonth);
+    await page.locator("#wizard-adult-birthday select[aria-label='Year']").selectOption(dates.adultYear);
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator(".wizard-panel[data-panel='1']")).toBeVisible();
+    await expect(page.locator("#wizard-adult-error")).toBeHidden();
+
+    // Back returns to step 1 with the birthday retained, then forward again
+    await page.locator("#wizard-back-btn").click();
+    await expect(page.locator(".wizard-panel[data-panel='0']")).toBeVisible();
+    await expect(page.locator("#wizard-adult-birthday select[aria-label='Month']")).toHaveValue(dates.adultMonth);
+    await expect(page.locator("#wizard-adult-birthday select[aria-label='Year']")).toHaveValue(dates.adultYear);
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator(".wizard-panel[data-panel='1']")).toBeVisible();
+
+    // Kid step validates too; name left blank defaults to "Kid"
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator("#wizard-kid-error")).toBeVisible();
+    await page.locator("#wizard-kid-birthday select[aria-label='Month']").selectOption(dates.kidMonth);
+    await page.locator("#wizard-kid-birthday select[aria-label='Year']").selectOption(dates.kidYear);
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator(".wizard-panel[data-panel='2']")).toBeVisible();
+
+    // Region search filters the chips; picking GB marks it active
+    await page.locator("#wizard-region-search").fill("united king");
+    await expect(page.locator("#wizard-region-list button[data-region='GB']")).toBeVisible();
+    await expect(page.locator("#wizard-region-list button[data-region='US']")).toHaveCount(0);
+    await page.locator("#wizard-region-list button[data-region='GB']").click();
+    await expect(page.locator("#wizard-region-list button[data-region='GB']")).toHaveClass(/active/);
+
+    await page.locator("#wizard-next-btn").click();
+    await expect(page.locator("#wizard-overlay")).toBeHidden();
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+    await expect(page.locator("#comparison-summary")).toContainText("You");
+    await expect(page.locator("#comparison-summary")).toContainText("Kid");
+    expect(await page.evaluate(() => localStorage.getItem("region"))).toBe("GB");
+    expect(
+      discoverRequests.some((url) => url.searchParams.get("certification_country") === "GB")
+    ).toBe(true);
+  });
+
+  test("settings manages people: add, rename, switch selection, delete, and menu error", async ({ page }) => {
+    await mockTmdb(page, dates);
+    await seedPeopleAndRegion(page, dates);
+    page.on("dialog", (dialog) => dialog.accept());
+
+    await page.goto("/");
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+
+    await page.locator("#menu-btn").click();
+    await expect(page.locator("#menu-panel")).toBeVisible();
+    await expect(page.locator("#adults-list .person-name-input")).toHaveCount(1);
+    await expect(page.locator("#kids-list .person-name-input")).toHaveCount(1);
+
+    // Add stays disabled until a birthday is picked; same birthdays as the
+    // seeded people so the feed window (and fixture movies) don't change
+    await expect(page.locator("#new-adult-add")).toBeDisabled();
+    await page.locator("#new-adult-name").fill("Sam");
+    await page.locator("#new-adult-birthday select[aria-label='Month']").selectOption(dates.adultMonth);
+    await page.locator("#new-adult-birthday select[aria-label='Year']").selectOption(dates.adultYear);
+    await expect(page.locator("#new-adult-add")).toBeEnabled();
+    await page.locator("#new-adult-add").click();
+    await expect(page.locator("#adults-list .person-name-input")).toHaveCount(2);
+    await expect(page.locator("#comparison-summary")).toContainText("Sam");
+
+    await page.locator("#new-kid-name").fill("Maya");
+    await page.locator("#new-kid-birthday select[aria-label='Month']").selectOption(dates.kidMonth);
+    await page.locator("#new-kid-birthday select[aria-label='Year']").selectOption(dates.kidYear);
+    await page.locator("#new-kid-add").click();
+    await expect(page.locator("#kids-list .person-name-input")).toHaveCount(2);
+    await expect(page.locator("#comparison-summary")).toContainText("Maya");
+
+    // Rename Sam -> Samuel (Enter commits on blur); empty rename reverts
+    const samInput = page.locator("#adults-list .person-name-input").nth(1);
+    await samInput.fill("Samuel");
+    await samInput.press("Enter");
+    await expect(page.locator("#adults-list .person-name-input").nth(1)).toHaveValue("Samuel");
+    const parentInput = page.locator("#adults-list .person-name-input").nth(0);
+    await parentInput.fill("");
+    await parentInput.press("Enter");
+    await expect(page.locator("#adults-list .person-name-input").nth(0)).toHaveValue("Parent");
+
+    // Close with the ✕, then switch the selected adult/kid back via the
+    // comparison editor in the navbar
+    await page.locator("#menu-close").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
+    await page.locator("[data-edit-comparison]").click();
+    await page.locator("#adult-select").selectOption({ label: "Parent" });
+    await page.locator("#kid-select").selectOption({ label: "Kiddo" });
+    await expect(page.locator("#comparison-summary")).toContainText("Parent");
+    await expect(page.locator("#comparison-summary")).toContainText("Kiddo");
+    await page.locator("#comparison-done-btn").click();
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+
+    // Delete the added people (confirm dialog auto-accepted above)
+    await page.locator("#menu-btn").click();
+    await page.locator("#kids-list button[aria-label='Delete Maya']").click();
+    await expect(page.locator("#kids-list .person-name-input")).toHaveCount(1);
+    await page.locator("#adults-list button[aria-label='Delete Samuel']").click();
+    await expect(page.locator("#adults-list .person-name-input")).toHaveCount(1);
+
+    // Deletions and selection persist across reload
+    await page.reload();
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+    await page.locator("#menu-btn").click();
+    await expect(page.locator("#adults-list .person-name-input")).toHaveCount(1);
+    await expect(page.locator("#adults-list .person-name-input").nth(0)).toHaveValue("Parent");
+    await expect(page.locator("#kids-list .person-name-input")).toHaveCount(1);
+    await expect(page.locator("#kids-list .person-name-input").nth(0)).toHaveValue("Kiddo");
+
+    // Deleting everyone makes Save & Close show the menu error instead
+    await page.locator("#adults-list button[aria-label='Delete Parent']").click();
+    await page.locator("#kids-list button[aria-label='Delete Kiddo']").click();
+    await expect(page.locator("#adults-list")).toContainText("No adults added yet.");
+    await expect(page.locator("#kids-list")).toContainText("No kids added yet.");
+    await page.locator("#menu-save-btn").click();
+    await expect(page.locator("#menu-error")).toBeVisible();
+    await expect(page.locator("#menu-panel")).toBeVisible();
+  });
+
+  test("settings display options: cards per screen, density, region change, and share app", async ({ page }) => {
+    const { discoverRequests } = await mockTmdb(page, dates);
+    await seedPeopleAndRegion(page, dates);
+
+    await page.goto("/");
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+    await expect(page.locator("#feed")).toHaveClass(/single-card/);
+
+    await page.locator("#menu-btn").click();
+    await page.locator("details.advanced-settings summary").click();
+
+    // Cards per screen: 2 (compact) then back to 1 (bigger), persisted
+    await page.locator("#size-two").click();
+    await expect(page.locator("#feed")).not.toHaveClass(/single-card/);
+    await expect(page.locator("#size-two")).toHaveClass(/active/);
+    expect(await page.evaluate(() => localStorage.getItem("cardsPerScreen"))).toBe("2");
+    await page.locator("#size-one").click();
+    await expect(page.locator("#feed")).toHaveClass(/single-card/);
+    expect(await page.evaluate(() => localStorage.getItem("cardsPerScreen"))).toBe("1");
+
+    // Settings density toggle (separate from the navbar dropdown)
+    await expect(page.locator(".movie-card", { hasText: "Quiet Lanterns" })).toHaveCount(0);
+    await page.locator("#density-toggle button[data-density='all']").click();
+    await expect(page.locator("#density-toggle button[data-density='all']")).toHaveClass(/active/);
+    expect(await page.evaluate(() => localStorage.getItem("density"))).toBe("all");
+    await page.locator("#density-toggle button[data-density='top']").click();
+    expect(await page.evaluate(() => localStorage.getItem("density"))).toBe("top");
+
+    // Region change through the settings region panel, with search
+    await expect(page.locator("#region-row-current")).toContainText("United States");
+    await page.locator("#region-row").click();
+    await expect(page.locator("#region-panel")).toBeVisible();
+    await page.locator("#region-modal-search").fill("canada");
+    await expect(page.locator("#region-modal-list button[data-region='CA']")).toBeVisible();
+    await expect(page.locator("#region-modal-list button[data-region='US']")).toHaveCount(0);
+    const requestsBeforeRegionChange = discoverRequests.length;
+    await page.locator("#region-modal-list button[data-region='CA']").click();
+    await expect(page.locator("#region-panel")).toBeHidden();
+    await expect(page.locator("#region-row-current")).toContainText("Canada");
+    expect(await page.evaluate(() => localStorage.getItem("region"))).toBe("CA");
+    await expect
+      .poll(() =>
+        discoverRequests
+          .slice(requestsBeforeRegionChange)
+          .some((url) => url.searchParams.get("certification_country") === "CA")
+      )
+      .toBe(true);
+
+    // Share app uses navigator.share when available
+    await page.evaluate(() => {
+      window.__sharedApp = null;
+      Object.defineProperty(window.navigator, "share", {
+        configurable: true,
+        value: (data) => {
+          window.__sharedApp = data;
+          return Promise.resolve();
+        },
+      });
+    });
+    await page.locator("#share-app-btn").click();
+    await expect
+      .poll(() => page.evaluate(() => window.__sharedApp && window.__sharedApp.url))
+      .toBe("https://www.same-age.com");
+
+    await page.locator("#menu-save-btn").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+  });
+
+  test("feed infinite-scrolls to load later and earlier windows, with scroll-return", async ({ page }) => {
+    const { discoverRequests } = await mockTmdb(page, dates);
+    await seedPeopleAndRegion(page, dates);
+
+    await page.goto("/");
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+    await expect(page.locator(".movie-card", { hasText: "Earlier In Window" })).toHaveCount(1);
+    await expect(page.locator(".movie-card", { hasText: "Later In Window" })).toHaveCount(1);
+
+    // Movies 9 months either side of the target are outside the initial
+    // ±6-month window, so they aren't loaded yet
+    await expect(page.locator(".movie-card", { hasText: "Earlier Window Gem" })).toHaveCount(0);
+    await expect(page.locator(".movie-card", { hasText: "Later Window Gem" })).toHaveCount(0);
+    const initialCardCount = await page.locator(".movie-card[data-movie-id]").count();
+    const requestsBeforeScroll = discoverRequests.length;
+    // The feed opens scrolled to the closest-match card; that's the origin
+    // the scroll-return button should bring us back to
+    const originScrollTop = await page.locator("#feed").evaluate((el) => el.scrollTop);
+
+    const feed = page.locator("#feed");
+    const scrollFeedTo = (where) =>
+      feed.evaluate((el, pos) => {
+        el.style.scrollBehavior = "auto";
+        el.scrollTop = pos === "bottom" ? el.scrollHeight : 0;
+        el.dispatchEvent(new Event("scroll"));
+      }, where);
+
+    // Scroll to the bottom until the next window's movies are appended
+    await scrollFeedTo("bottom");
+    await expect(page.locator(".movie-card", { hasText: "Later Window Gem" })).toHaveCount(1);
+    expect(await page.locator(".movie-card[data-movie-id]").count()).toBeGreaterThan(initialCardCount);
+    expect(discoverRequests.length).toBeGreaterThan(requestsBeforeScroll);
+
+    // Scroll-return button appears far from the origin card and returns to it
+    await scrollFeedTo("bottom");
+    await expect(page.locator("#scroll-return-btn")).toBeVisible();
+    await page.locator("#scroll-return-btn").click();
+    await expect
+      .poll(
+        async () => Math.abs((await feed.evaluate((el) => el.scrollTop)) - originScrollTop),
+        { timeout: 5000 }
+      )
+      .toBeLessThan(50);
+
+    // Scroll to the top until the previous window's movies are prepended
+    await scrollFeedTo("top");
+    await expect(page.locator(".movie-card", { hasText: "Earlier Window Gem" })).toHaveCount(1);
+    await page.locator(".movie-card", { hasText: "Earlier Window Gem" }).scrollIntoViewIfNeeded();
+    await expect(page.locator(".movie-card", { hasText: "Earlier Window Gem" })).toBeVisible();
+  });
 });
