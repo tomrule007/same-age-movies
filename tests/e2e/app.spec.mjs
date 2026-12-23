@@ -96,6 +96,16 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator("#saved-panel")).toBeVisible();
     await expect(page.locator("#saved-list")).toContainText("Starlight Meadow");
 
+    // The open-details button must not inherit the remove (×) button's
+    // red, larger text styling.
+    await expect.poll(async () => page.locator(".saved-open").first().evaluate((open) => {
+      const row = open.closest(".saved-row");
+      const remove = row.querySelector(".saved-remove");
+      return getComputedStyle(open).color === getComputedStyle(row).color
+        && getComputedStyle(open).color !== getComputedStyle(remove).color
+        && getComputedStyle(open).fontSize === "13px";
+    })).toBe(true);
+
     // Remove and Undo via toast
     await page.locator("#saved-list button[data-remove-saved]").first().click();
     await expect(page.locator("#favorites-count")).toHaveClass(/is-empty/);
