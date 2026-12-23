@@ -22,6 +22,13 @@ This repo uses a two-branch workflow with automated GitHub Actions CI/CD and Git
    - Runs `Validate Site`, `E2E Tests`, and generates a `Release PR Preview` changelog summary.
    - Merging into `main` deploys production to **https://same-age.com/** and publishes a CalVer GitHub Release (`vYYYY.MM.DD`).
 
+Deploys are cache-busted automatically: `scripts/stage-site.mjs` appends a
+shared content hash (`?v=<hash>`) to every CSS/JS reference in the staged
+output (stylesheet, modulepreload/script tags, and relative module imports),
+because CSS/JS are served with a multi-hour `Cache-Control` while
+`index.html` gets 10 minutes. Any CSS/JS change produces a new hash, so
+browsers pick up new assets on their next page load after a deploy.
+
 ## Local commands
 
 ```bash
