@@ -46,6 +46,7 @@ export const toastActionEl = document.getElementById("toast-action");
 
 // Navbar / comparison editor
 export const navbarEl = document.querySelector(".navbar");
+export const appMainEl = document.getElementById("app-main");
 export const comparisonDoneBtn = document.getElementById("comparison-done-btn");
 export const regionRow = document.getElementById("region-row");
 export const regionPanel = document.getElementById("region-panel");

@@ -22,7 +22,7 @@ import {
   spanLabel,
   wasWere,
 } from "./dates.js";
-import { escapeAttr, escapeHtml } from "./utils.js";
+import { escapeAttr, escapeHtml, yieldToMain } from "./utils.js";
 import { safeSet } from "./storage.js";
 import { getCertificationsForRegion, renderRatingToggle, saveRatingsForRegion } from "./regions.js";
 import { getSelectedAdult, getSelectedKid } from "./people.js";
@@ -32,6 +32,8 @@ import { tryStartFresh } from "./wizard.js";
 import { openMovieDetail } from "./detail.js";
 
 let bestMatchId = null; // the card closest to the kid's current age
+
+let cachedCardHeight = 0; // measured on render/resize, not per scroll event
 
 // "How many movies to show": keeps only movies with enough TMDB votes to be
 // widely remembered. Local picks (a hit in the chosen region only) use a
@@ -70,16 +72,18 @@ export function renderDensityToggle() {
   densityDropdownOptions.innerHTML = optionsHtml;
 
   const settingsHtml = DENSITY_LEVELS.map(l =>
-      `<button type="button" data-density="${l.key}"${l.key === state.currentDensity ? ' class="active"' : ""} title="${escapeAttr(l.hint)}">${escapeHtml(l.label)}</button>`
+      `<button type="button" data-density="${l.key}" aria-pressed="${l.key === state.currentDensity}"${l.key === state.currentDensity ? ' class="active"' : ""} title="${escapeAttr(l.hint)}">${escapeHtml(l.label)}</button>`
   ).join("");
   densityToggleEl.innerHTML = settingsHtml;
 }
 
-function setDensity(key) {
+async function setDensity(key) {
   if (key === state.currentDensity || !DENSITY_LEVELS.some(l => l.key === key)) return;
   state.currentDensity = key;
   safeSet("density", key);
   renderDensityToggle();
+  // Let the tapped chip paint before the heavier feed re-render (INP).
+  await yieldToMain();
   // The list changes completely, so land on the closest match again.
   state.pendingScrollToClosest = true;
   fullRenderFeed();
@@ -98,6 +102,8 @@ function closeDensityDropdown() {
 
 // A strict filter can leave very few cards, which would leave nothing to
 // scroll and so never trigger loading more. Load outward until there is.
+// (One geometry read after a render is fine; per-scroll-event reads are
+// what the IntersectionObserver sentinels below replace.)
 
 export function ensureEnoughCards() {
   if (!state.windowStart || !state.windowEnd) return;
@@ -123,28 +129,67 @@ export function setCardsPerScreen(count) {
   feedEl.classList.toggle("single-card", count === 1);
   sizeTwoBtn.classList.toggle("active", count === 2);
   sizeOneBtn.classList.toggle("active", count === 1);
+  sizeTwoBtn.setAttribute("aria-pressed", String(count === 2));
+  sizeOneBtn.setAttribute("aria-pressed", String(count === 1));
+  cachedCardHeight = 0; // card height changes with the per-screen count
   safeSet("cardsPerScreen", String(count));
 }
 
 // ---- Infinite scroll ----
+//
+// Loading more is driven by IntersectionObserver sentinels at both ends of
+// the feed (Modern Web Guidance: use IO for discrete visibility triggers),
+// not by reading scroll geometry on every scroll event. The scroll
+// listener that remains is passive and rAF-throttled, and only updates the
+// scroll-return button. rootMargin prefetches the next window before the
+// user actually reaches the edge, so scrolling never waits on the network.
 
 const SCROLL_THRESHOLD = 300;
 
 const SCROLL_RETURN_CARD_COUNT = 3; // "a few movies" before the button appears
 
-// "a few movies" before the button appears
-
 let feedOriginScrollTop = 0;
 
 let feedOriginSet = false;
+
+const SENTINEL_HTML = {
+  earlier: `<div class="feed-sentinel" data-feed-sentinel="earlier" aria-hidden="true"></div>`,
+  later: `<div class="feed-sentinel" data-feed-sentinel="later" aria-hidden="true"></div>`,
+};
+
+let feedSentinelObserver = null;
+
+function observeFeedSentinels() {
+  if (typeof IntersectionObserver !== "function") return;
+  if (!feedSentinelObserver) {
+    feedSentinelObserver = new IntersectionObserver((entries) => {
+      if (!state.windowStart || !state.windowEnd) return;
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        if (entry.target.dataset.feedSentinel === "earlier" && !state.isLoadingEarlier) loadEarlier();
+        if (entry.target.dataset.feedSentinel === "later" && !state.isLoadingLater) loadLater();
+      }
+    }, { root: feedEl, rootMargin: `${SCROLL_THRESHOLD}px 0px`, threshold: 0 });
+  }
+  // Sentinels are recreated on every full render; re-observe the live pair
+  // (observing also fires an initial callback, which covers the
+  // "feed shorter than the viewport" case ensureEnoughCards used to).
+  feedSentinelObserver.disconnect();
+  feedEl.querySelectorAll("[data-feed-sentinel]").forEach((el) => feedSentinelObserver.observe(el));
+}
 
 // The feed has scroll-behavior:smooth, which also animates programmatic
 // scrollTop assignments. Positioning must be instant, so bypass it.
 
 function setFeedScrollInstant(top) {
   feedEl.style.scrollBehavior = "auto";
+  // Mandatory scroll-snap can fight a programmatic jump (especially when
+  // several renders land during startup) and leave the feed resting half
+  // a card off. Suspend snapping for the jump, restore it next frame.
+  feedEl.style.scrollSnapType = "none";
   feedEl.scrollTop = top;
   feedEl.style.scrollBehavior = "";
+  requestAnimationFrame(() => { feedEl.style.scrollSnapType = ""; });
 }
 
 // A card's scroll position inside the feed (offsetTop is relative to the
@@ -161,8 +206,26 @@ function playFeedFadeIn() {
 }
 
 function getCardHeight() {
-  const perScreen = feedEl.classList.contains("single-card") ? 1 : 2;
-  return (feedEl.clientHeight / perScreen) || 1;
+  if (!cachedCardHeight) {
+    const perScreen = feedEl.classList.contains("single-card") ? 1 : 2;
+    cachedCardHeight = (feedEl.clientHeight / perScreen) || 1;
+  }
+  return cachedCardHeight;
+}
+
+// Mark the card resting at the top of the feed as current, so assistive
+// tech can tell where in the (endless) list the user is. Runs on
+// scrollend / after renders, never per scroll event.
+function updateActiveCard() {
+  const feedTop = feedEl.getBoundingClientRect().top;
+  let active = null;
+  for (const card of feedEl.querySelectorAll(".movie-card[data-movie-id]")) {
+    if (card.getBoundingClientRect().bottom > feedTop + 4) { active = card; break; }
+  }
+  for (const card of feedEl.querySelectorAll(".movie-card[aria-current]")) {
+    if (card !== active) card.removeAttribute("aria-current");
+  }
+  if (active) active.setAttribute("aria-current", "true");
 }
 
 // Called once, right after the feed scrolls to the closest-match card on
@@ -277,7 +340,7 @@ function passesRatingFilter(movie) {
   return !!movie.cert && state.currentRatings.has(movie.cert) && passesDensity(movie);
 }
 
-function buildCardHtml(movie, myBirth) {
+function buildCardHtml(movie, myBirth, { priority = false, position = null } = {}) {
   const display = computeDisplay(movie, myBirth);
   const poster = movie.poster_path
     ? `https://image.tmdb.org/t/p/w342${movie.poster_path}`
@@ -290,10 +353,20 @@ function buildCardHtml(movie, myBirth) {
   if (movie.cert) chips.push(`<span class="chip">${escapeHtml(movie.cert)}</span>`);
   if (movie.isLocalPick) chips.push(`<span class="chip chip-accent">🌍 Local pick</span>`);
 
+  // The closest-match card is the one the feed opens on, so its poster is
+  // the LCP candidate: load it eagerly at high priority. Every other
+  // poster stays lazy so scrolling doesn't compete with offscreen images.
+  const posterAttrs = priority
+    ? `loading="eager" fetchpriority="high"`
+    : `loading="lazy" fetchpriority="low"`;
+  const positionAttrs = position === null
+    ? ""
+    : ` aria-posinset="${position}" aria-setsize="-1"`;
+
   return `
-      <div class="movie-card${saved ? " is-saved" : ""}" data-movie-id="${movie.id}" role="article">
+      <div class="movie-card${saved ? " is-saved" : ""}" data-movie-id="${movie.id}" role="article"${positionAttrs}>
         ${poster
-        ? `<img src="${poster}" alt="${escapeHtml(movie.title)} poster" loading="lazy" decoding="async" draggable="false">`
+        ? `<img src="${escapeAttr(poster)}" alt="${escapeHtml(movie.title)} poster" width="342" height="513" ${posterAttrs} decoding="async" draggable="false">`
         : `<div class="no-poster" aria-hidden="true"><span>🎬</span></div>`}
         <div class="title">${escapeHtml(movie.title)}</div>
         <div class="date" title="Original release date">${display.dateStr ? escapeHtml(formatReleaseDate(display.dateStr)) : "No release date"}</div>
@@ -310,7 +383,12 @@ function buildCardHtml(movie, myBirth) {
 
 export function fullRenderFeed() {
   if (!state.loadedMovies.length) {
-    if (state.initialLoadDone) feedEl.innerHTML = `<div class="status"><div>No movies found for these ratings around that time.<br><br><button type="button" class="menu-btn" data-action="enable-all-ratings">Show all ratings</button></div></div>`;
+    if (state.initialLoadDone) {
+      feedEl.innerHTML = SENTINEL_HTML.earlier +
+        `<div class="status"><div>No movies found for these ratings around that time.<br><br><button type="button" class="menu-btn" data-action="enable-all-ratings">Show all ratings</button></div></div>` +
+        SENTINEL_HTML.later;
+      observeFeedSentinels();
+    }
     return;
   }
   const adult = getSelectedAdult();
@@ -320,7 +398,10 @@ export function fullRenderFeed() {
   const visible = state.loadedMovies.filter(passesRatingFilter);
 
   if (!visible.length) {
-    feedEl.innerHTML = `<div class="status"><div>No movies match these filters.<br><br><button type="button" class="menu-btn" data-action="show-more">Show more movies</button></div></div>`;
+    feedEl.innerHTML = SENTINEL_HTML.earlier +
+      `<div class="status"><div>No movies match these filters.<br><br><button type="button" class="menu-btn" data-action="show-more">Show more movies</button></div></div>` +
+      SENTINEL_HTML.later;
+    observeFeedSentinels();
     return;
   }
 
@@ -356,7 +437,12 @@ export function fullRenderFeed() {
   const wasPending = state.pendingScrollToClosest;
   state.pendingScrollToClosest = false;
 
-  feedEl.innerHTML = sorted.map(movie => buildCardHtml(movie, myBirth)).join("");
+  feedEl.innerHTML = SENTINEL_HTML.earlier +
+    sorted.map((movie, i) => buildCardHtml(movie, myBirth, {
+      priority: movie.id === closestId,
+      position: i + 1,
+    })).join("") +
+    SENTINEL_HTML.later;
 
   const closestCard = closestId !== null ? feedEl.querySelector(`[data-movie-id="${closestId}"]`) : null;
   const anchorCard = anchorId !== null ? feedEl.querySelector(`[data-movie-id="${anchorId}"]`) : null;
@@ -364,6 +450,20 @@ export function fullRenderFeed() {
 
   if (scrollTarget) setFeedScrollInstant(cardScrollTop(scrollTarget));
   if (closestCard) setFeedOrigin(cardScrollTop(closestCard));
+  observeFeedSentinels();
+  updateActiveCard();
+  if (wasPending && scrollTarget) {
+    // Layout can still settle after this render (navbar/comparison bar
+    // sizing, poster aspect boxes), and mandatory scroll-snap would
+    // otherwise leave the feed resting half a card off. Re-assert the
+    // position once, before the user has a chance to scroll.
+    requestAnimationFrame(() => {
+      if (!scrollTarget.isConnected) return;
+      setFeedScrollInstant(cardScrollTop(scrollTarget));
+      if (closestCard && closestCard.isConnected) setFeedOrigin(cardScrollTop(closestCard));
+      updateActiveCard();
+    });
+  }
   // The jump happens before the first paint, so the person never sees the
   // list rushing past; they just see it fade in on the right movie.
   if (wasPending) playFeedFadeIn();
@@ -383,7 +483,9 @@ export function appendCards(newMovies) {
     return da.localeCompare(db);
   });
   const html = sorted.map(movie => buildCardHtml(movie, myBirth)).join("");
-  feedEl.insertAdjacentHTML("beforeend", html);
+  const laterSentinel = feedEl.querySelector('[data-feed-sentinel="later"]');
+  if (laterSentinel) laterSentinel.insertAdjacentHTML("beforebegin", html);
+  else feedEl.insertAdjacentHTML("beforeend", html);
 }
 
 export function prependCards(newMovies) {
@@ -402,7 +504,9 @@ export function prependCards(newMovies) {
 
   const prevScrollHeight = feedEl.scrollHeight;
   const prevScrollTop = feedEl.scrollTop;
-  feedEl.insertAdjacentHTML("afterbegin", html);
+  const earlierSentinel = feedEl.querySelector('[data-feed-sentinel="earlier"]');
+  if (earlierSentinel) earlierSentinel.insertAdjacentHTML("afterend", html);
+  else feedEl.insertAdjacentHTML("afterbegin", html);
   // keep the visual position stable after inserting content above the viewport
   const heightDelta = feedEl.scrollHeight - prevScrollHeight;
   setFeedScrollInstant(prevScrollTop + heightDelta);
@@ -510,14 +614,50 @@ export function initFeed() {
 
   sizeOneBtn.addEventListener("click", () => { setCardsPerScreen(1); });
 
+  // Passive + rAF-throttled: scrolling itself is never blocked by JS, and
+  // the only per-scroll work is toggling the scroll-return button.
+  // Loading more is the IntersectionObserver sentinels' job (see above);
+  // the geometry fallback only runs where IO doesn't exist.
+  let scrollRafPending = false;
+  let scrollEndFallbackTimer = null;
+  const hasScrollEnd = "onscrollend" in window;
   feedEl.addEventListener("scroll", () => {
     cancelPendingTapOpen();
-    if (!state.windowStart || !state.windowEnd) return;
-    if (!state.isLoadingEarlier && feedEl.scrollTop < SCROLL_THRESHOLD) loadEarlier();
-    const distanceFromBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight;
-    if (!state.isLoadingLater && distanceFromBottom < SCROLL_THRESHOLD) loadLater();
-    updateScrollReturnBtnVisibility();
-  });
+    if (!scrollRafPending) {
+      scrollRafPending = true;
+      requestAnimationFrame(() => {
+        scrollRafPending = false;
+        if (typeof IntersectionObserver !== "function" && state.windowStart && state.windowEnd) {
+          if (!state.isLoadingEarlier && feedEl.scrollTop < SCROLL_THRESHOLD) loadEarlier();
+          const distanceFromBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight;
+          if (!state.isLoadingLater && distanceFromBottom < SCROLL_THRESHOLD) loadLater();
+        }
+        updateScrollReturnBtnVisibility();
+      });
+    }
+    if (!hasScrollEnd) {
+      // Defer the "which card is current" bookkeeping until scrolling
+      // settles (scrollend where supported, debounced scroll otherwise).
+      clearTimeout(scrollEndFallbackTimer);
+      scrollEndFallbackTimer = setTimeout(updateActiveCard, 150);
+    }
+  }, { passive: true });
+
+  if (hasScrollEnd) {
+    feedEl.addEventListener("scrollend", () => {
+      updateActiveCard();
+      updateScrollReturnBtnVisibility();
+    }, { passive: true });
+  }
+
+  // Keep cached scroll metrics honest across rotation/resize without
+  // measuring layout inside scroll handlers.
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      cachedCardHeight = 0;
+      updateScrollReturnBtnVisibility();
+    }).observe(feedEl);
+  }
 
   feedEl.addEventListener("animationend", (e) => {
     if (e.target === feedEl) feedEl.classList.remove("fade-in");

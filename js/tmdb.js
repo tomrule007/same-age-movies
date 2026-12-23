@@ -11,6 +11,7 @@ import {
   isAdultOnlyCert,
 } from "./regions.js";
 import { appendCards, fullRenderFeed, prependCards } from "./feed.js";
+import { scheduleIdleWork } from "./utils.js";
 
 const TMDB_READ_ACCESS_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI4ZDFkZWM5NWYzZjMxZjZlOGNhYzc3NzU1YjU4YzUyZiIsIm5iZiI6MTc4MzEzMTQyMC45OTUwMDAxLCJzdWIiOiI2YTQ4NmQxYzIyNDYzN2YwYTYyZDNhMmQiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.H6hvJutjc5ohX7xntXaZMRRjEbuaoxNgSYz66LBp0yc";
 
@@ -86,6 +87,30 @@ function cacheFlush() {
       json = JSON.stringify(store);
     }
   }
+}
+
+// Persisting the cache (JSON stringify + localStorage write) is not
+// urgent and shouldn't compete with rendering the movies that just
+// arrived, so it runs at idle time. A pending flush is forced when the
+// page is hidden/unloaded so the cache still survives navigation.
+let cacheFlushPending = false;
+
+function scheduleCacheFlush() {
+  if (cacheFlushPending) return;
+  cacheFlushPending = true;
+  scheduleIdleWork(() => {
+    cacheFlushPending = false;
+    cacheFlush();
+  });
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && cacheFlushPending) {
+      cacheFlushPending = false;
+      cacheFlush();
+    }
+  });
 }
 
 const TMDB_DISCOVER_URL = "https://api.themoviedb.org/3/discover/movie";
@@ -169,7 +194,7 @@ export async function fetchWindow(startDate, endDate, direction) {
     adultCerts.forEach(cert => jobs.push({ ...base, kind: "a", cert, local: false, essential: true, maxPages: 1 }));
 
     const settled = await Promise.allSettled(jobs.map(cachedDiscover));
-    cacheFlush();
+    scheduleCacheFlush();
     const failed = settled.find((r, i) => r.status === "rejected" && jobs[i].essential);
     if (failed) throw failed.reason;
 

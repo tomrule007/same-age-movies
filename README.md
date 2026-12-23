@@ -51,3 +51,37 @@ No build step: the browser loads native ES modules directly.
 > `./js/...`, and relative `import` paths) rather than root-relative
 > (`/js/...`) so both `same-age.com/` and `same-age.com/dev/` resolve
 > correctly.
+
+## Modern web platform notes
+
+The app follows [Google's Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance)
+where it fits a no-build-step static site:
+
+- **Scrolling** — the feed is a native CSS scroll-snap scroller
+  (`mandatory` in single-card mode, `proximity` in two-card mode) with
+  `overscroll-behavior-y: contain`. Infinite loading in both directions is
+  triggered by `IntersectionObserver` sentinels with a 300px prefetch
+  margin, not by scroll-event geometry reads; the remaining scroll
+  listener is passive and rAF-throttled, and "current card" bookkeeping
+  runs on `scrollend`. Smooth scrolling is gated on
+  `prefers-reduced-motion: no-preference`.
+- **Rendering** — offscreen cards use `content-visibility: auto` with
+  `contain-intrinsic-size`, posters reserve their 2:3 box, the
+  closest-match poster is `fetchpriority="high"` (all others lazy), TMDB
+  origins are `preconnect`ed, and every ES module is `modulepreload`ed
+  (validate checks the list stays in sync with `js/`).
+- **Responsiveness (INP)** — density/rating changes yield via
+  `scheduler.yield()` so the tapped control paints before the feed
+  re-renders; the TMDB cache persists at idle time
+  (`requestIdleCallback`), forced on page hide.
+- **Accessibility** — overlays make the background `inert`, move focus
+  into the panel, and restore it on close; toggles expose
+  `aria-pressed`; the feed is a `role="feed"` with `aria-posinset` /
+  `aria-current` on cards; saved/search rows are native `<button>`s.
+- **Installability** — `manifest.webmanifest` + SVG/180px icons,
+  `viewport-fit=cover` for safe-area insets, `color-scheme` meta.
+
+Deliberately not adopted yet: native `<dialog>`/Popover for the sheets
+and density menu, View Transitions, and a strict CSP (the inline theme
+script and the Userback widget need auditing first). These are good
+follow-up PRs.

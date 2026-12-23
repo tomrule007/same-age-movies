@@ -3320,3 +3320,67 @@ summary:focus:not(:focus-visible),
 }
 .detail-genres-line { font-size: 13px; color: var(--muted); margin-top: 14px; }
 .shared-card .watch-section { margin-top: 22px; }
+
+/* ---- Modern Web Guidance pass (scrolling, rendering, a11y) ---- */
+
+/* Feed scrolling: contain overscroll on the scrolling axis only, so
+   reaching either end doesn't chain into page scroll / pull-to-refresh /
+   swipe-navigation, and theme the scrollbar to match. Smooth programmatic
+   scrolling only when the user hasn't asked for reduced motion. */
+.feed {
+  overscroll-behavior-y: contain;
+  scrollbar-color: var(--border) transparent;
+  scroll-behavior: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed { scroll-behavior: smooth; }
+}
+/* Single-card mode is a one-movie-at-a-time snap feed: always rest on a
+   card, never stranded between two. Two-card mode keeps proximity so a
+   pair can rest mid-scroll. */
+.feed.single-card { scroll-snap-type: y mandatory; }
+
+/* Infinite-scroll sentinels watched by IntersectionObserver. */
+.feed-sentinel { height: 1px; flex: none; pointer-events: none; }
+
+/* Skip style/layout/paint for offscreen cards in the endless feed.
+   No contain-intrinsic-size placeholder is needed (or wanted): cards
+   have a fixed height (50% / 100% of the feed), so a skipped card keeps
+   its exact box and the scrollbar never jumps. An estimated intrinsic
+   size would fight that fixed height and shift scroll positions. */
+.movie-card {
+  content-visibility: auto;
+}
+/* Reserve the poster's 2:3 box before it loads (no layout shift). */
+.movie-card img { aspect-ratio: 2 / 3; }
+
+/* Other scrollers: same overscroll containment, themed thin scrollbars. */
+.menu-scroll, .detail-scroll, .wizard-region-scroll, .qf-chips {
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.qf-chips { overscroll-behavior-x: contain; }
+
+/* Native buttons for saved/search rows (keyboard + AT operable):
+   reset button chrome, keep the row look. */
+.saved-open {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.saved-row { cursor: default; }
+button.search-result {
+  width: 100%; font: inherit; color: inherit; text-align: left;
+}
+.search-result .saved-thumb {
+  width: 42px; height: 62px; flex: none;
+  border-radius: 5px; background: var(--bg-elevated);
+}
+
+/* Typographic polish + native control theming. */
+h1, h2, h3, .splash-title, .detail-title { text-wrap: balance; }
+p, .splash-text, .detail-overview-wrap { text-wrap: pretty; }
+:root { accent-color: var(--accent); }
+::selection { background: var(--accent); color: var(--accent-contrast); }
+input[type="search"] { -webkit-appearance: none; appearance: none; }

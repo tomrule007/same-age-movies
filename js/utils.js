@@ -15,3 +15,23 @@ export function escapeHtml(str) {
 export function escapeAttr(str) {
   return escapeHtml(str).replace(/"/g, "&quot;");
 }
+
+// Yield to the browser so a tap/click can paint (e.g. a chip toggling)
+// before heavier follow-up work like re-rendering the feed runs. This keeps
+// Interaction to Next Paint low; scheduler.yield() is the modern API, with
+// a macrotask fallback for browsers that don't have it yet.
+export function yieldToMain() {
+  if (window.scheduler && typeof window.scheduler.yield === "function") {
+    return window.scheduler.yield();
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+// Run non-urgent work (cache writes, bookkeeping) when the main thread is
+// idle, with a timeout so it still happens on a busy page.
+export function scheduleIdleWork(fn, timeout = 2000) {
+  if (typeof window.requestIdleCallback === "function") {
+    return window.requestIdleCallback(fn, { timeout });
+  }
+  return setTimeout(fn, 0);
+}

@@ -16,6 +16,8 @@ const PUBLIC_FILES = [
   "index.html",
   "og-image.png",
   "apple-touch-icon.png",
+  "manifest.webmanifest",
+  "icon.svg",
   "robots.txt",
   "sitemap.xml",
 ];

@@ -450,4 +450,57 @@ test.describe("Same Age Movies E2E", () => {
     await page.locator(".movie-card", { hasText: "Earlier Window Gem" }).scrollIntoViewIfNeeded();
     await expect(page.locator(".movie-card", { hasText: "Earlier Window Gem" })).toBeVisible();
   });
+
+  test("modern web platform: sentinels, inert overlays, focus, pressed states, manifest", async ({ page }) => {
+    await mockTmdb(page, dates);
+    await seedPeopleAndRegion(page, dates);
+
+    await page.goto("/");
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+
+    // Feed semantics + IntersectionObserver sentinels at both ends
+    await expect(page.locator("#feed")).toHaveAttribute("role", "feed");
+    await expect(page.locator('[data-feed-sentinel="earlier"]')).toHaveCount(1);
+    await expect(page.locator('[data-feed-sentinel="later"]')).toHaveCount(1);
+    await expect(page.locator('.movie-card[aria-current="true"]')).toHaveCount(1);
+    await expect(page.locator(".movie-card[data-movie-id]").first()).toHaveAttribute("aria-posinset", "1");
+
+    // Closest-match poster is prioritized; the rest stay lazy
+    await expect(page.locator('.movie-card img[fetchpriority="high"]')).toHaveCount(1);
+    expect(await page.locator('.movie-card img[loading="lazy"]').count()).toBeGreaterThan(0);
+
+    // Head: manifest, viewport-fit, preconnect, modulepreload
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "./manifest.webmanifest");
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/);
+    await expect(page.locator('link[rel="preconnect"][href="https://api.themoviedb.org"]')).toHaveCount(1);
+    expect(await page.locator('link[rel="modulepreload"]').count()).toBeGreaterThan(10);
+    const manifest = await page.evaluate(async () => {
+      const res = await fetch("./manifest.webmanifest");
+      return res.ok ? res.json() : null;
+    });
+    expect(manifest && manifest.short_name).toBe("Same Age");
+    expect(manifest.icons.some((icon) => icon.type === "image/svg+xml" && icon.sizes === "any")).toBe(true);
+
+    // Opening settings inerts the background and moves focus into the panel
+    await page.locator("#menu-btn").click();
+    await expect(page.locator("#menu-panel")).toBeVisible();
+    await expect(page.locator("#app-main")).toHaveJSProperty("inert", true);
+    await expect(page.locator("#navbar")).toHaveJSProperty("inert", true);
+    await expect(page.locator("#menu-close")).toBeFocused();
+
+    // Toggle buttons expose pressed state
+    await page.locator("details.advanced-settings summary").click();
+    await expect(page.locator("#size-one")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#size-two").click();
+    await expect(page.locator("#size-two")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#size-one")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#density-toggle button[data-density='top']")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#quick-rating-toggle button[data-rating='G']")).toHaveAttribute("aria-pressed", "true");
+
+    // Closing removes inert and restores focus to the opener
+    await page.locator("#menu-close").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
+    await expect(page.locator("#app-main")).toHaveJSProperty("inert", false);
+    await expect(page.locator("#menu-btn")).toBeFocused();
+  });
 });
