@@ -3351,7 +3351,11 @@ summary:focus:not(:focus-visible),
 .movie-card {
   content-visibility: auto;
 }
-/* Reserve the poster's 2:3 box before it loads (no layout shift). */
+/* Reserve the poster's 2:3 box before it loads (no layout shift).
+   width/height attributes are aspect-ratio hints, not fixed sizes:
+   height must stay auto or the height attribute (513px) wins over the
+   CSS width and stretches posters vertically (detail view bug). */
+img { max-width: 100%; height: auto; }
 .movie-card img { aspect-ratio: 2 / 3; }
 
 /* Other scrollers: same overscroll containment, themed thin scrollbars. */

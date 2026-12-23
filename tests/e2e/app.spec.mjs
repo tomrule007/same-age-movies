@@ -122,6 +122,13 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator("#detail-body")).toContainText("1h 36m");
     await expect(page.locator("#detail-body")).toContainText("SampleStream");
 
+    // Poster keeps its 2:3 aspect: width/height attributes are hints, and
+    // the height attribute must not stretch it to a fixed 513px tall.
+    const posterBox = await page.locator(".detail-hero-poster").boundingBox();
+    expect(posterBox).not.toBeNull();
+    expect(Math.abs(posterBox.width / posterBox.height - 2 / 3)).toBeLessThan(0.05);
+    expect(posterBox.height).toBeLessThan(300);
+
     await page.locator("#detail-close").click();
     await expect(page.locator("#detail-modal")).toBeHidden();
   });
