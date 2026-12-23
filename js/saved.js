@@ -101,7 +101,7 @@ export function renderSavedList() {
         <span>${escapeHtml(diffLine || `${item.adultName} vs ${item.kidName}`)}</span>
         </span>
         </button>
-        <button type="button" data-remove-saved="${item.savedId}" aria-label="Remove ${escapeAttr(item.title)} from saved">×</button>
+        <button type="button" class="saved-remove" data-remove-saved="${item.savedId}" aria-label="Remove ${escapeAttr(item.title)} from saved">×</button>
     </div>
   `;
   }).join("");

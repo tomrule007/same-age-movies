@@ -435,7 +435,7 @@
     flex-shrink: 0;
   }
   .saved-row .person-info { flex: 1; }
-  .saved-row button {
+  .saved-row .saved-remove {
     background: transparent;
     border: none;
     color: var(--down);
@@ -1575,7 +1575,7 @@
     width: min(58%, 260px);
     margin: 0 0 14px;
   }
-  .saved-row button { min-width: 36px; min-height: 36px; font-size: 18px; }
+  .saved-row .saved-remove { min-width: 36px; min-height: 36px; font-size: 18px; }
 
   /* ---- Toast with Undo ---- */
   .toast {
@@ -3368,7 +3368,7 @@ img { max-width: 100%; height: auto; }
 
 /* Native buttons for saved/search rows (keyboard + AT operable):
    reset button chrome, keep the row look. */
-.saved-open {
+.saved-row .saved-open {
   display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
   background: none; border: 0; padding: 0; margin: 0;
   font: inherit; color: inherit; text-align: left; cursor: pointer;
