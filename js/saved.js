@@ -3,16 +3,25 @@
 import { state } from "./state.js";
 import { feedEl, savedBtn, savedCountEl, savedListEl, searchInput, searchResults } from "./dom.js";
 import { formatReleaseDate } from "./dates.js";
-import { escapeHtml } from "./utils.js";
+import { escapeAttr, escapeHtml } from "./utils.js";
 import { genId, safeGet, safeSet } from "./storage.js";
 import { dismissHint, haptic, showToast } from "./overlay.js";
 import { getSelectedAdult, getSelectedKid } from "./people.js";
 import { openMovieDetail, updateDetailSaveButton } from "./detail.js";
 
+let searchRenderPending = false;
+
+// Coalesce rapid typing into one render per frame so input stays
+// responsive even with hundreds of loaded movies to filter.
 export function runMovieSearch() {
-  const q = searchInput.value.trim().toLocaleLowerCase();
-  const matches = q ? state.loadedMovies.filter(m => (m.title || "").toLocaleLowerCase().includes(q)).slice(0,30) : [];
-  searchResults.innerHTML = matches.length ? matches.map(m => `<div class="search-result" data-search-movie="${m.id}">${m.poster_path ? `<img src="https://image.tmdb.org/t/p/w92${m.poster_path}" alt="">` : '<div class="saved-thumb"></div>'}<div><strong>${escapeHtml(m.title)}</strong><small>${m.release_date ? escapeHtml(formatReleaseDate(m.release_date)) : "Movie"}</small></div></div>`).join("") : (q ? '<div class="comparison-summary">No matching movies in the loaded feed.</div>' : '<div class="comparison-summary">Type a title to search your movie feed.</div>');
+  if (searchRenderPending) return;
+  searchRenderPending = true;
+  requestAnimationFrame(() => {
+    searchRenderPending = false;
+    const q = searchInput.value.trim().toLocaleLowerCase();
+    const matches = q ? state.loadedMovies.filter(m => (m.title || "").toLocaleLowerCase().includes(q)).slice(0,30) : [];
+    searchResults.innerHTML = matches.length ? matches.map(m => `<button type="button" class="search-result" data-search-movie="${m.id}">${m.poster_path ? `<img src="https://image.tmdb.org/t/p/w92${escapeAttr(m.poster_path)}" alt="" width="42" height="62" loading="lazy" decoding="async">` : '<span class="saved-thumb" aria-hidden="true"></span>'}<span><strong>${escapeHtml(m.title)}</strong><small>${m.release_date ? escapeHtml(formatReleaseDate(m.release_date)) : "Movie"}</small></span></button>`).join("") : (q ? '<div class="comparison-summary">No matching movies in the loaded feed.</div>' : '<div class="comparison-summary">Type a title to search your movie feed.</div>');
+  });
 }
 
 // ---- Saving (one path for swipe, card button, detail button, and Undo) ----
@@ -81,16 +90,18 @@ export function renderSavedList() {
       ? `${item.diffLabel} ${sameAge ? "as" : "than"} ${item.kidName} is now`
       : "";
       return `
-      <div class="saved-row" data-open-saved="${item.tmdbId}">
+      <div class="saved-row">
+        <button type="button" class="saved-open" data-open-saved="${item.tmdbId}" aria-label="Open details for ${escapeAttr(item.title)}">
       ${item.poster_path
-          ? `<img class="saved-thumb" src="https://image.tmdb.org/t/p/w92${item.poster_path}" alt="${escapeHtml(item.title)} poster">`
-          : `<div class="saved-thumb"></div>`}
-        <div class="person-info">
+          ? `<img class="saved-thumb" src="https://image.tmdb.org/t/p/w92${escapeAttr(item.poster_path)}" alt="" width="36" height="54" loading="lazy" decoding="async">`
+          : `<span class="saved-thumb" aria-hidden="true"></span>`}
+        <span class="person-info">
         <strong>${escapeHtml(item.title)}</strong> <span>${item.dateStr ? escapeHtml(formatReleaseDate(item.dateStr)) : ""}</span><br>
         ${ageLine ? `<span>${escapeHtml(ageLine)}</span><br>` : ""}
         <span>${escapeHtml(diffLine || `${item.adultName} vs ${item.kidName}`)}</span>
-        </div>
-        <button type="button" data-remove-saved="${item.savedId}">×</button>
+        </span>
+        </button>
+        <button type="button" data-remove-saved="${item.savedId}" aria-label="Remove ${escapeAttr(item.title)} from saved">×</button>
     </div>
   `;
   }).join("");

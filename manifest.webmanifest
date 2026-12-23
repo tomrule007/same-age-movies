@@ -1,0 +1,24 @@
+{
+  "name": "Same Age Movies",
+  "short_name": "Same Age",
+  "description": "Find movies released around the time you were the same age your kid is now, and relive the movies from your own childhood together.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101f38",
+  "theme_color": "#101f38",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

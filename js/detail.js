@@ -93,7 +93,7 @@ function buildDetailLoadingHtml(known) {
   return `
       <div class="detail-hero">
         ${posterPath
-        ? `<img class="detail-hero-poster" src="https://image.tmdb.org/t/p/w342${posterPath}" alt="">`
+        ? `<img class="detail-hero-poster" src="https://image.tmdb.org/t/p/w342${escapeAttr(posterPath)}" alt="" width="342" height="513" fetchpriority="high" decoding="async">`
         : `<div class="detail-hero-poster skel-box"></div>`}
         <div class="detail-hero-info">
           ${title ? `<div class="detail-title">${escapeHtml(title)}</div>` : `<div class="skel-line skel-title" style="margin-left:0"></div>`}
@@ -281,9 +281,9 @@ function buildProviderGroup(label, list, movieTitle) {
   const tiles = items.map(it => {
     const url = getProviderSearchUrl(it.provider.provider_name, movieTitle, it.key);
     const logo = it.provider.logo_path
-      ? `<img class="provider-logo" src="https://image.tmdb.org/t/p/w92${it.provider.logo_path}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;watch-tile-fallback&quot;>'+this.dataset.fb+'</span>'" data-fb="${escapeAttr(ICONS.tv)}">`
+      ? `<img class="provider-logo" src="https://image.tmdb.org/t/p/w92${escapeAttr(it.provider.logo_path)}" alt="" width="44" height="44" loading="lazy" decoding="async" data-provider-logo>`
       : `<span class="watch-tile-fallback">${ICONS.tv}</span>`;
-    return `<a class="watch-tile" href="${url}" target="_blank" rel="noopener" title="Find ${escapeAttr(it.label)}">${logo}<span class="watch-tile-name">${escapeHtml(it.label)}</span></a>`;
+    return `<a class="watch-tile" href="${escapeAttr(url)}" target="_blank" rel="noopener" title="Find ${escapeAttr(it.label)}">${logo}<span class="watch-tile-name">${escapeHtml(it.label)}</span></a>`;
   }).join("");
   return `<div class="watch-group"><div class="watch-group-label">${label}</div><div class="watch-tiles">${tiles}</div></div>`;
 }
@@ -318,7 +318,7 @@ export function buildWatchProvidersHtml(details) {
       ${heading}
       ${note}
       ${groups}
-        <div class="justwatch-attribution">Data by <a href="${attributionLink}" target="_blank" rel="noopener">JustWatch</a></div>
+        <div class="justwatch-attribution">Data by <a href="${escapeAttr(attributionLink)}" target="_blank" rel="noopener">JustWatch</a></div>
       </div>
   `;
 }
@@ -383,7 +383,7 @@ function renderMovieDetail(details, movieId) {
   detailBody.innerHTML = `
       <div class="detail-hero">
       ${poster
-          ? `<img class="detail-hero-poster" src="${poster}" alt="${escapeHtml(details.title)} poster">`
+          ? `<img class="detail-hero-poster" src="${escapeAttr(poster)}" alt="${escapeHtml(details.title)} poster" width="342" height="513" fetchpriority="high" decoding="async">`
           : `<div class="detail-hero-poster no-poster-lg" aria-hidden="true">🎬</div>`}
         <div class="detail-hero-info">
           <div class="detail-title">${escapeHtml(details.title)}</div>
@@ -426,6 +426,14 @@ export function initDetail() {
       }
     });
   }
+
+  // Provider logos that fail to load fall back to the TV icon. Delegated
+  // (capture phase, since error events don't bubble) instead of an inline
+  // onerror attribute, so the page needs no inline event handlers.
+  detailBody.addEventListener("error", (e) => {
+    const img = e.target.closest && e.target.closest("img[data-provider-logo]");
+    if (img) img.outerHTML = `<span class="watch-tile-fallback">${ICONS.tv}</span>`;
+  }, true);
 
   detailBody.addEventListener("click", (e) => {
     const retryBtn = e.target.closest("button[data-retry-detail]");

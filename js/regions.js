@@ -10,7 +10,7 @@ import {
   regionPanelClose,
   regionRow,
 } from "./dom.js";
-import { escapeHtml } from "./utils.js";
+import { escapeHtml, yieldToMain } from "./utils.js";
 import { safeGet, safeSet } from "./storage.js";
 import { overlayClose, overlayOpen } from "./overlay.js";
 import { getSelectedAdult, getSelectedKid } from "./people.js";
@@ -187,7 +187,7 @@ export function renderRegionChipList(listEl, query) {
   const t = (query || "").toLowerCase();
   const filtered = REGIONS.filter(c => c.name.toLowerCase().includes(t) || c.code.toLowerCase().includes(t));
   listEl.innerHTML = filtered.map(c => `
-      <button type="button" class="region-chip${c.code === state.selectedRegion ? " active" : ""}" data-region="${c.code}">${c.flag} ${escapeHtml(c.name)}</button>
+      <button type="button" class="region-chip${c.code === state.selectedRegion ? " active" : ""}" data-region="${c.code}" aria-pressed="${c.code === state.selectedRegion}">${c.flag} ${escapeHtml(c.name)}</button>
   `).join("") || `<div class="region-chip-empty">No countries match.</div>`;
 }
 
@@ -221,7 +221,7 @@ export function saveRatingsForRegion(region) {
 
 export function renderRatingToggle() {
   const certs = getCertificationsForRegion(state.selectedRegion).slice().sort((a, b) => a.order - b.order);
-  const chips = certs.map(c => `<button data-rating="${escapeHtml(c.certification)}"${state.currentRatings.has(c.certification) ? ' class="active"' : ""} title="${escapeHtml(c.meaning || "")}">${escapeHtml(c.certification)}</button>`);
+  const chips = certs.map(c => `<button type="button" data-rating="${escapeHtml(c.certification)}" aria-pressed="${state.currentRatings.has(c.certification)}"${state.currentRatings.has(c.certification) ? ' class="active"' : ""} title="${escapeHtml(c.meaning || "")}">${escapeHtml(c.certification)}</button>`);
   ratingToggleEl.innerHTML = chips.join("");
   quickRatingEl.innerHTML = chips.join("");
 }
@@ -235,7 +235,7 @@ function openRegionPanel() {
 
 // Header chips and the Settings chips share one handler and stay in sync.
 
-function onRatingChipClick(e) {
+async function onRatingChipClick(e) {
   const btn = e.target.closest("button[data-rating]");
   if (!btn) return;
   const rating = btn.dataset.rating;
@@ -243,6 +243,8 @@ function onRatingChipClick(e) {
   if (turningOn) state.currentRatings.add(rating); else state.currentRatings.delete(rating);
   saveRatingsForRegion(state.selectedRegion);
   renderRatingToggle();
+  // Let the chip paint before re-rendering/refetching the feed (INP).
+  await yieldToMain();
   // A newly enabled rating hasn't been fetched yet; disabling only needs a re-render.
   if (turningOn) { if (getSelectedAdult() && getSelectedKid()) tryStartFresh(); }
   else fullRenderFeed();

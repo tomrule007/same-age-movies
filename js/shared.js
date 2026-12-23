@@ -3,7 +3,7 @@
 import { state } from "./state.js";
 import { sharedBody, sharedOverlay, splashOverlay } from "./dom.js";
 import { formatDiffMonths } from "./dates.js";
-import { escapeHtml } from "./utils.js";
+import { escapeAttr, escapeHtml } from "./utils.js";
 import { getLanguage } from "./regions.js";
 import { getApiToken } from "./tmdb.js";
 import { openWizard } from "./wizard.js";
@@ -75,7 +75,7 @@ export async function openSharedMovie(shared) {
 
   sharedBody.innerHTML = `
       <div class="shared-kicker">🎬 A movie shared with you</div>
-      ${poster ? `<img class="detail-poster" src="${poster}" alt="${escapeHtml(details.title)} poster">` : ""}
+      ${poster ? `<img class="detail-poster" src="${escapeAttr(poster)}" alt="${escapeHtml(details.title)} poster" width="342" height="513" fetchpriority="high" decoding="async">` : ""}
       <div class="detail-title">${escapeHtml(details.title)}${year ? ` <span class="shared-year">(${escapeHtml(year)})</span>` : ""}</div>
     ${sentLine ? `<div class="detail-subline">${escapeHtml(sentLine)}</div>` : ""}
       <div class="detail-meta-row">

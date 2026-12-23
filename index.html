@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <script>
   // Set theme before first paint to avoid a flash of the wrong theme.
   (function () {
@@ -41,7 +42,9 @@
 <meta name="twitter:image:alt" content="Same Age Movies: Relive your childhood through their eyes.">
 <link rel="canonical" href="https://www.same-age.com/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0b954'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='800' text-anchor='middle' fill='%2314161a'%3ESA%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Same Age">
 <script type="application/ld+json">
 {
@@ -57,7 +60,32 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
+<!-- Warm up connections to TMDB (API + poster CDN) so the first feed
+     fetch and poster paint don't pay DNS/TLS setup on the critical path. -->
+<link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org">
 <link rel="stylesheet" href="./css/styles.css">
+<!-- Flatten the native ES module waterfall: preload every module main.js
+     imports so they download in parallel instead of level by level.
+     (No build step; keep this list in sync with js/.) -->
+<link rel="modulepreload" href="./js/main.js">
+<link rel="modulepreload" href="./js/state.js">
+<link rel="modulepreload" href="./js/dom.js">
+<link rel="modulepreload" href="./js/theme.js">
+<link rel="modulepreload" href="./js/dates.js">
+<link rel="modulepreload" href="./js/storage.js">
+<link rel="modulepreload" href="./js/regions.js">
+<link rel="modulepreload" href="./js/overlay.js">
+<link rel="modulepreload" href="./js/people.js">
+<link rel="modulepreload" href="./js/saved.js">
+<link rel="modulepreload" href="./js/feed.js">
+<link rel="modulepreload" href="./js/tmdb.js">
+<link rel="modulepreload" href="./js/wizard.js">
+<link rel="modulepreload" href="./js/detail.js">
+<link rel="modulepreload" href="./js/share.js">
+<link rel="modulepreload" href="./js/shared.js">
+<link rel="modulepreload" href="./js/utils.js">
+<link rel="modulepreload" href="./js/icons.js">
 </head>
 <body>
 
@@ -68,7 +96,7 @@
   </div>
 </noscript>
 
-<div class="navbar hidden" id="navbar">
+<header class="navbar hidden" id="navbar">
   <div class="brand-bar">
   <div class="navbar-top-row">
     <div class="brand-lockup" aria-label="Same-Age Movies">
@@ -131,7 +159,7 @@
     <span class="qf-label">Ratings</span>
     <div class="qf-chips" id="quick-rating-toggle"></div>
   </div>
-</div>
+</header>
 <button type="button" id="saved-btn" hidden aria-hidden="true" tabindex="-1"><span id="saved-count">0</span></button>
 
 <div class="menu-panel hidden" id="menu-panel">
@@ -156,7 +184,7 @@
       <div class="toggle-label">Adults</div>
       <div id="adults-list" class="people-list"></div>
       <div class="add-person-row">
-        <input type="text" id="new-adult-name" class="light-input name-input" placeholder="Name" autocomplete="off">
+        <input type="text" id="new-adult-name" class="light-input name-input" placeholder="Name" aria-label="New adult name" autocomplete="off" enterkeyhint="done">
         <div class="date-field"><div class="my-picker" id="new-adult-birthday"></div></div>
         <button type="button" class="add-person-btn" id="new-adult-add" aria-label="Add adult" disabled>Add</button>
       </div>
@@ -167,7 +195,7 @@
       <div class="toggle-label">Kids</div>
       <div id="kids-list" class="people-list"></div>
       <div class="add-person-row">
-        <input type="text" id="new-kid-name" class="light-input name-input" placeholder="Name" autocomplete="off">
+        <input type="text" id="new-kid-name" class="light-input name-input" placeholder="Name" aria-label="New kid name" autocomplete="off" enterkeyhint="done">
         <div class="date-field"><div class="my-picker" id="new-kid-birthday"></div></div>
         <button type="button" class="add-person-btn" id="new-kid-add" aria-label="Add kid" disabled>Add</button>
       </div>
@@ -180,8 +208,8 @@
       <div class="menu-section">
         <div class="toggle-label">Cards per screen</div>
         <div class="toggle">
-          <button id="size-two">2 (compact)</button>
-          <button id="size-one" class="active">1 (bigger)</button>
+          <button type="button" id="size-two" aria-pressed="false">2 (compact)</button>
+          <button type="button" id="size-one" class="active" aria-pressed="true">1 (bigger)</button>
         </div>
       </div>
 
@@ -239,15 +267,15 @@
     </div>
   </div>
   <div class="menu-scroll">
-    <input id="region-modal-search" class="light-input region-search-input" placeholder="Search countries...">
+    <input type="search" id="region-modal-search" class="light-input region-search-input" placeholder="Search countries..." aria-label="Search countries" autocomplete="off" enterkeyhint="search">
     <div id="region-modal-list" class="region-chip-list"></div>
   </div>
 </div>
 
-<div class="container">
+<main class="container" id="app-main">
   <div id="scroll-hint" class="scroll-hint" style="display:none;"><span>Tap a movie for details · swipe right to save</span><button type="button" id="scroll-hint-close" aria-label="Dismiss tip">✕</button></div>
-  <div id="feed" class="feed single-card"></div>
-</div>
+  <section id="feed" class="feed single-card" role="feed" aria-label="Movies from when you were your kid's age"></section>
+</main>
 
 <button class="scroll-return-btn hidden" id="scroll-return-btn" title="Back to where you started" aria-label="Back to where you started">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -341,7 +369,7 @@
       <h2 class="wizard-title">When were you born?</h2>
       <p class="wizard-sub">Just the month and year — no exact date needed.</p>
       <div class="wizard-name-field">
-        <input type="text" id="wizard-adult-name" class="wizard-name-input" placeholder="Your name" aria-label="Your name" autocomplete="off">
+        <input type="text" id="wizard-adult-name" class="wizard-name-input" placeholder="Your name" aria-label="Your name" autocomplete="off" enterkeyhint="next">
         <span class="wizard-name-optional-tag">Optional — we'll use "You" if left blank</span>
       </div>
       <div class="my-picker wizard-picker" id="wizard-adult-birthday"></div>
@@ -353,7 +381,7 @@
       <h2 class="wizard-title">When was your kid born?</h2>
       <p class="wizard-sub">Month and year is plenty — we'll find movies from when you were their age.</p>
       <div class="wizard-name-field">
-        <input type="text" id="wizard-kid-name" class="wizard-name-input" placeholder="Kid's name" aria-label="Kid's name" autocomplete="off">
+        <input type="text" id="wizard-kid-name" class="wizard-name-input" placeholder="Kid's name" aria-label="Kid's name" autocomplete="off" enterkeyhint="next">
         <span class="wizard-name-optional-tag">Optional — we'll use "Kid" if left blank</span>
       </div>
       <div class="my-picker wizard-picker" id="wizard-kid-birthday"></div>
@@ -364,7 +392,7 @@
       <div class="wizard-emoji">🌍</div>
       <h2 class="wizard-title">Which region?</h2>
       <p class="wizard-sub">We'll match movie ratings and release dates to your country.</p>
-      <input id="wizard-region-search" class="light-input region-search-input" placeholder="Search countries...">
+      <input type="search" id="wizard-region-search" class="light-input region-search-input" placeholder="Search countries..." aria-label="Search countries" autocomplete="off" enterkeyhint="search">
       <div class="wizard-region-scroll">
         <div id="wizard-region-list" class="region-chip-list"></div>
       </div>
@@ -398,7 +426,7 @@
 
 <div class="menu-panel hidden" id="search-panel">
   <div class="menu-top"><div class="menu-header"><span>Find a movie</span><button class="menu-close" id="search-close" aria-label="Close search">✕</button></div></div>
-  <div class="menu-scroll"><input id="movie-search-input" class="light-input" type="search" placeholder="Search movie titles…" autocomplete="off"><div class="add-hint">Search movies currently loaded in your feed.</div><div id="search-results" class="people-list"></div></div>
+  <div class="menu-scroll"><input id="movie-search-input" class="light-input" type="search" placeholder="Search movie titles…" aria-label="Search movie titles" autocomplete="off" enterkeyhint="search"><div class="add-hint">Search movies currently loaded in your feed.</div><div id="search-results" class="people-list"></div></div>
 </div>
 
 
