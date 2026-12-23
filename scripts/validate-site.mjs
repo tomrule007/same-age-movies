@@ -156,7 +156,33 @@ try {
   check(!existsSync(path.join(tmpStage, "tests")), "Staged prod site leaked tests/");
   check(!existsSync(path.join(tmpStage, ".github")), "Staged prod site leaked .github/");
 
+  // Cache-busting: staged CSS/JS references carry a shared ?v=<hash>, and
+  // staged module imports are versioned to match (see stage-site.mjs).
+  const prodIndex = readFileSync(path.join(tmpStage, "index.html"), "utf8");
+  const versionMatch = prodIndex.match(/\.\/css\/styles\.css\?v=([0-9a-f]{10})"/);
+  check(versionMatch, "Staged index.html stylesheet link is missing ?v=<hash> cache-busting");
+  if (versionMatch) {
+    const version = versionMatch[1];
+    check(
+      prodIndex.includes(`./js/main.js?v=${version}"`),
+      "Staged index.html main.js reference does not carry the asset version"
+    );
+    check(
+      !/(?:href|src)="\.\/(?:css|js)\/[^"?]+\.(?:css|js)"/.test(prodIndex),
+      "Staged index.html still has unversioned CSS/JS references"
+    );
+    const stagedMain = readFileSync(path.join(tmpStage, "js", "main.js"), "utf8");
+    check(
+      stagedMain.includes(`from "./state.js?v=${version}"`),
+      "Staged js/main.js imports are not versioned to match index.html"
+    );
+  }
+
   const devIndex = readFileSync(path.join(tmpStage, "dev", "index.html"), "utf8");
+  check(
+    /\.\/css\/styles\.css\?v=[0-9a-f]{10}"/.test(devIndex),
+    "Staged /dev/index.html stylesheet link is missing ?v=<hash> cache-busting"
+  );
   check(
     /<meta\s+name=["']robots["']\s+content=["']noindex,\s*nofollow["']/i.test(devIndex),
     "Staged /dev/index.html is missing noindex, nofollow meta tag"
