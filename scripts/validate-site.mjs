@@ -18,6 +18,8 @@ const requiredFiles = [
   "sitemap.xml",
   "og-image.png",
   "apple-touch-icon.png",
+  "manifest.webmanifest",
+  "icon.svg",
 ];
 for (const file of requiredFiles) {
   check(existsSync(path.join(root, file)), `Missing required file: ${file}`);
@@ -106,6 +108,35 @@ for (const jsDir of ["js", "src"]) {
   }
 }
 
+// 4b. Manifest parses; modulepreload list stays in sync with js/ modules
+const manifestPath = path.join(root, "manifest.webmanifest");
+if (existsSync(manifestPath)) {
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    check(!!manifest.name && !!manifest.start_url, "manifest.webmanifest is missing name/start_url");
+    for (const icon of manifest.icons || []) {
+      const iconPath = path.join(root, String(icon.src || "").replace(/^\.\//, ""));
+      check(existsSync(iconPath), `Manifest icon not found: ${icon.src}`);
+    }
+  } catch (err) {
+    errors.push(`Invalid manifest.webmanifest: ${err.message}`);
+  }
+}
+if (existsSync(indexPath)) {
+  const html = readFileSync(indexPath, "utf8");
+  const preloaded = [...html.matchAll(/rel="modulepreload" href="\.\/js\/([^"]+)"/g)].map((m) => m[1]);
+  const jsDir = path.join(root, "js");
+  const modules = existsSync(jsDir)
+    ? readdirSync(jsDir).filter((f) => f.endsWith(".js") && f !== "userback.js")
+    : [];
+  for (const mod of modules) {
+    check(preloaded.includes(mod), `index.html is missing <link rel="modulepreload"> for js/${mod}`);
+  }
+  for (const mod of preloaded) {
+    check(existsSync(path.join(jsDir, mod)), `modulepreload points at missing js/${mod}`);
+  }
+}
+
 // 5. Verify staging script produces clean prod and dev artifacts without leaking tooling
 const tmpStage = path.join(root, ".cache", "validate-stage");
 try {
@@ -120,11 +151,38 @@ try {
   );
 
   check(existsSync(path.join(tmpStage, "index.html")), "Staged prod site missing index.html");
+  check(existsSync(path.join(tmpStage, "manifest.webmanifest")), "Staged prod site missing manifest.webmanifest");
   check(!existsSync(path.join(tmpStage, "package.json")), "Staged prod site leaked package.json");
   check(!existsSync(path.join(tmpStage, "tests")), "Staged prod site leaked tests/");
   check(!existsSync(path.join(tmpStage, ".github")), "Staged prod site leaked .github/");
 
+  // Cache-busting: staged CSS/JS references carry a shared ?v=<hash>, and
+  // staged module imports are versioned to match (see stage-site.mjs).
+  const prodIndex = readFileSync(path.join(tmpStage, "index.html"), "utf8");
+  const versionMatch = prodIndex.match(/\.\/css\/styles\.css\?v=([0-9a-f]{10})"/);
+  check(versionMatch, "Staged index.html stylesheet link is missing ?v=<hash> cache-busting");
+  if (versionMatch) {
+    const version = versionMatch[1];
+    check(
+      prodIndex.includes(`./js/main.js?v=${version}"`),
+      "Staged index.html main.js reference does not carry the asset version"
+    );
+    check(
+      !/(?:href|src)="\.\/(?:css|js)\/[^"?]+\.(?:css|js)"/.test(prodIndex),
+      "Staged index.html still has unversioned CSS/JS references"
+    );
+    const stagedMain = readFileSync(path.join(tmpStage, "js", "main.js"), "utf8");
+    check(
+      stagedMain.includes(`from "./state.js?v=${version}"`),
+      "Staged js/main.js imports are not versioned to match index.html"
+    );
+  }
+
   const devIndex = readFileSync(path.join(tmpStage, "dev", "index.html"), "utf8");
+  check(
+    /\.\/css\/styles\.css\?v=[0-9a-f]{10}"/.test(devIndex),
+    "Staged /dev/index.html stylesheet link is missing ?v=<hash> cache-busting"
+  );
   check(
     /<meta\s+name=["']robots["']\s+content=["']noindex,\s*nofollow["']/i.test(devIndex),
     "Staged /dev/index.html is missing noindex, nofollow meta tag"

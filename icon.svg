@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#101f38"/>
+  <rect x="51" y="51" width="410" height="410" rx="92" fill="#e0b954"/>
+  <text x="256" y="256" font-family="Arial, Helvetica, sans-serif" font-size="184" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#14161a">SA</text>
+</svg>
