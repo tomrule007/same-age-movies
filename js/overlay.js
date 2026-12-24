@@ -23,6 +23,10 @@ const overlayStack = [];
 
 const overlayHiders = {};
 
+// Generation counter so a close's fallback timer can't close an overlay
+// that was reopened in the meantime (rapid close -> reopen).
+let overlayGeneration = 0;
+
 // While a sheet/panel is open, the app behind it is inert: not clickable,
 // not focusable, and hidden from assistive tech, so keyboard and screen
 // reader users stay inside the open overlay (Modern Web Guidance:
@@ -61,6 +65,7 @@ function focusOverlay(key) {
 }
 
 export function overlayOpen(key) {
+  overlayGeneration++;
   if (overlayStack[overlayStack.length - 1] === key) return;
   if (overlayStack.length === 0) lastFocusBeforeOverlay = document.activeElement;
   overlayStack.push(key);
@@ -81,9 +86,11 @@ export function overlayClose(key) {
       syncBackgroundInert();
       return;
     }
-    // If the browser never reports the pop, close anyway.
+    // If the browser never reports the pop, close anyway — unless the
+    // overlay was reopened since (generation changed).
+    const generation = overlayGeneration;
     setTimeout(() => {
-      if (overlayStack.length === depth && overlayStack[depth - 1] === key) {
+      if (generation === overlayGeneration && overlayStack.length === depth && overlayStack[depth - 1] === key) {
         overlayStack.pop();
         if (hide) hide();
         syncBackgroundInert();
@@ -151,6 +158,7 @@ export function dismissHint() {
 
 export function initOverlay() {
   window.addEventListener("popstate", () => {
+    overlayGeneration++;
     const key = overlayStack.pop();
     if (key && overlayHiders[key]) overlayHiders[key]();
     syncBackgroundInert();

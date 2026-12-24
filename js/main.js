@@ -5,7 +5,7 @@
 
 import { state } from "./state.js";
 import { navbarEl, splashOverlay } from "./dom.js";
-import { safeGet, testStorage } from "./storage.js";
+import { safeGet, safeSet, testStorage } from "./storage.js";
 import {
   loadCertifications,
   loadRatingsForRegion,
@@ -15,7 +15,7 @@ import {
 } from "./regions.js";
 import { loadPeopleFromStorage, renderPeopleUI } from "./people.js";
 import { loadSavedMoviesFromStorage } from "./saved.js";
-import { DENSITY_LEVELS, renderDensityToggle, setCardsPerScreen } from "./feed.js";
+import { DENSITY_LEVELS, renderDensityToggle } from "./feed.js";
 import { tryStartFresh } from "./wizard.js";
 import { openSharedMovie, parseSharedParams } from "./shared.js";
 
@@ -56,8 +56,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const storedDensity = safeGet("density");
   if (DENSITY_LEVELS.some(l => l.key === storedDensity)) state.currentDensity = storedDensity;
   renderDensityToggle();
-  const savedCardCount = parseInt(safeGet("cardsPerScreen") || "1", 10);
-  setCardsPerScreen(savedCardCount === 1 ? 1 : 2);
+  // Feed is always single-card now; migrate any stored 2-card preference.
+  safeSet("cardsPerScreen", "1");
   if (state.storageBroken) {
     document.getElementById("storage-warning").classList.remove("hidden");
   }

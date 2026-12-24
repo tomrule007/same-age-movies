@@ -2,7 +2,6 @@
 
 import { state } from "./state.js";
 import {
-  quickRatingEl,
   ratingToggleEl,
   regionModalList,
   regionModalSearch,
@@ -192,9 +191,7 @@ export function renderRegionChipList(listEl, query) {
 }
 
 export function refreshAllRegionChipLists() {
-  const wizardList = document.getElementById("wizard-region-list");
   const modalList = document.getElementById("region-modal-list");
-  if (wizardList) renderRegionChipList(wizardList, document.getElementById("wizard-region-search").value);
   if (modalList) renderRegionChipList(modalList, document.getElementById("region-modal-search").value);
 }
 
@@ -223,7 +220,6 @@ export function renderRatingToggle() {
   const certs = getCertificationsForRegion(state.selectedRegion).slice().sort((a, b) => a.order - b.order);
   const chips = certs.map(c => `<button type="button" data-rating="${escapeHtml(c.certification)}" aria-pressed="${state.currentRatings.has(c.certification)}"${state.currentRatings.has(c.certification) ? ' class="active"' : ""} title="${escapeHtml(c.meaning || "")}">${escapeHtml(c.certification)}</button>`);
   ratingToggleEl.innerHTML = chips.join("");
-  quickRatingEl.innerHTML = chips.join("");
 }
 
 function openRegionPanel() {
@@ -233,7 +229,7 @@ function openRegionPanel() {
   overlayOpen("region");
 }
 
-// Header chips and the Settings chips share one handler and stay in sync.
+// Settings rating chips.
 
 async function onRatingChipClick(e) {
   const btn = e.target.closest("button[data-rating]");
@@ -284,5 +280,4 @@ export function initRegions() {
 
   ratingToggleEl.addEventListener("click", onRatingChipClick);
 
-  quickRatingEl.addEventListener("click", onRatingChipClick);
 }

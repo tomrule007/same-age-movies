@@ -3,15 +3,10 @@
 
 import { state } from "./state.js";
 import {
-  densityDropdown,
-  densityDropdownOptions,
-  densityMenuBtn,
   densityToggleEl,
   detailModal,
   feedEl,
   scrollReturnBtn,
-  sizeOneBtn,
-  sizeTwoBtn,
 } from "./dom.js";
 import {
   addMonths,
@@ -54,27 +49,9 @@ function passesDensity(movie) {
 }
 
 export function renderDensityToggle() {
-  const currentDensityLabel = document.getElementById("density-current-label");
-  const selectedDensity = DENSITY_LEVELS.find(l => l.key === state.currentDensity);
-  if (currentDensityLabel && selectedDensity) {
-    currentDensityLabel.textContent = selectedDensity.label;
-    densityMenuBtn.setAttribute("aria-label", `Movie selection: ${selectedDensity.label}`);
-    densityMenuBtn.setAttribute("title", `Movie selection: ${selectedDensity.label}`);
-  }
-  const optionsHtml = DENSITY_LEVELS.map(l =>
-      `<button type="button" role="menuitemradio" aria-checked="${l.key === state.currentDensity}"
-        data-density="${l.key}" class="density-option${l.key === state.currentDensity ? " active" : ""}"
-      title="${escapeAttr(l.hint)}">
-      <span>${escapeHtml(l.label)}</span>
-        <span class="density-option-check" aria-hidden="true">${l.key === state.currentDensity ? "✓" : ""}</span>
-    </button>`
-  ).join("");
-  densityDropdownOptions.innerHTML = optionsHtml;
-
-  const settingsHtml = DENSITY_LEVELS.map(l =>
+  densityToggleEl.innerHTML = DENSITY_LEVELS.map(l =>
       `<button type="button" data-density="${l.key}" aria-pressed="${l.key === state.currentDensity}"${l.key === state.currentDensity ? ' class="active"' : ""} title="${escapeAttr(l.hint)}">${escapeHtml(l.label)}</button>`
   ).join("");
-  densityToggleEl.innerHTML = settingsHtml;
 }
 
 async function setDensity(key) {
@@ -93,11 +70,6 @@ async function setDensity(key) {
 function onDensityClick(e) {
   const btn = e.target.closest("button[data-density]");
   if (btn) setDensity(btn.dataset.density);
-}
-
-function closeDensityDropdown() {
-  densityDropdown.classList.add("hidden");
-  densityMenuBtn.setAttribute("aria-expanded", "false");
 }
 
 // A strict filter can leave very few cards, which would leave nothing to
@@ -123,16 +95,6 @@ export function kidTimingInfo(diffMonths) {
   if (Math.abs(diffMonths) <= 1) return { cls: "now", text: `Same age as ${name} right now` };
   if (diffMonths > 0) return { cls: "soon", text: `${cap} reaches this age in ${spanLabel(diffMonths)}` };
   return { cls: "past", text: `${cap} was this age ${spanLabel(-diffMonths)} ago` };
-}
-
-export function setCardsPerScreen(count) {
-  feedEl.classList.toggle("single-card", count === 1);
-  sizeTwoBtn.classList.toggle("active", count === 2);
-  sizeOneBtn.classList.toggle("active", count === 1);
-  sizeTwoBtn.setAttribute("aria-pressed", String(count === 2));
-  sizeOneBtn.setAttribute("aria-pressed", String(count === 1));
-  cachedCardHeight = 0; // card height changes with the per-screen count
-  safeSet("cardsPerScreen", String(count));
 }
 
 // ---- Infinite scroll ----
@@ -207,8 +169,7 @@ function playFeedFadeIn() {
 
 function getCardHeight() {
   if (!cachedCardHeight) {
-    const perScreen = feedEl.classList.contains("single-card") ? 1 : 2;
-    cachedCardHeight = (feedEl.clientHeight / perScreen) || 1;
+    cachedCardHeight = feedEl.clientHeight || 1; // always single-card
   }
   return cachedCardHeight;
 }
@@ -588,31 +549,6 @@ function endDrag(e) {
 export function initFeed() {
   densityToggleEl.addEventListener("click", onDensityClick);
 
-  densityMenuBtn.addEventListener("click", e => {
-    e.stopPropagation();
-    const opening = densityDropdown.classList.contains("hidden");
-    densityDropdown.classList.toggle("hidden", !opening);
-    densityMenuBtn.setAttribute("aria-expanded", String(opening));
-  });
-
-  densityDropdownOptions.addEventListener("click", e => {
-    const option = e.target.closest("button[data-density]");
-    if (!option) return;
-    setDensity(option.dataset.density);
-    closeDensityDropdown();
-  });
-
-  document.addEventListener("click", e => {
-    if (!e.target.closest(".density-nav-wrap")) closeDensityDropdown();
-  });
-
-  document.addEventListener("keydown", e => {
-    if (e.key === "Escape") closeDensityDropdown();
-  });
-
-  sizeTwoBtn.addEventListener("click", () => { setCardsPerScreen(2); });
-
-  sizeOneBtn.addEventListener("click", () => { setCardsPerScreen(1); });
 
   // Passive + rAF-throttled: scrolling itself is never blocked by JS, and
   // the only per-scroll work is toggling the scroll-return button.

@@ -16,8 +16,6 @@ import {
   wizardNextBtn,
   wizardOverlay,
   wizardPanels,
-  wizardRegionList,
-  wizardRegionSearch,
 } from "./dom.js";
 import {
   createMonthYearPicker,
@@ -33,7 +31,6 @@ import {
   loadRegion,
   ratingsKey,
   refreshAllRegionChipLists,
-  renderRegionChipList,
   setRegion,
   updateRegionDisplay,
 } from "./regions.js";
@@ -74,12 +71,12 @@ function handleSplashStart() {
 
 // ---- Guided setup wizard (adult birthday -> kid birthday) ----
 // Names default to "You" / "Kid" so first-time setup is just two taps.
-// Steps are data-driven so a future "region" step can be appended here.
+// Region is auto-detected from the browser locale (loadRegion) and can be
+// changed later in Settings, so it isn't a wizard step.
 
 const WIZARD_STEPS = [
   { key: "adult", type: "date", input: "wizard-adult-birthday", error: "wizard-adult-error", nameInput: "wizard-adult-name", defaultName: "You" },
-  { key: "kid", type: "date", input: "wizard-kid-birthday", error: "wizard-kid-error", nameInput: "wizard-kid-name", defaultName: "Kid" },
-  { key: "region", type: "region" }
+  { key: "kid", type: "date", input: "wizard-kid-birthday", error: "wizard-kid-error", nameInput: "wizard-kid-name", defaultName: "Kid" }
 ];
 
 let wizardStepIndex = 0;
@@ -100,8 +97,6 @@ export function openWizard() {
   // First-run default: auto-detect from the browser locale rather than
   // whatever may already be stored, since this is a fresh setup.
   loadRegion();
-  wizardRegionSearch.value = "";
-  renderRegionChipList(wizardRegionList, "");
   updateRegionDisplay();
   renderWizardStep();
   wizardOverlay.classList.remove("hidden");
@@ -221,9 +216,6 @@ export function initWizard() {
       }
       errorEl.classList.add("hidden");
     }
-    // Region always has a value (auto-detected or user-picked default), so
-    // no validation is needed for that step.
-
     if (wizardStepIndex < WIZARD_STEPS.length - 1) {
       wizardStepIndex++;
       renderWizardStep();
@@ -232,13 +224,6 @@ export function initWizard() {
     }
   });
 
-  wizardRegionSearch.addEventListener("input", () => renderRegionChipList(wizardRegionList, wizardRegionSearch.value));
-
-  wizardRegionList.addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-region]");
-    if (!btn) return;
-    selectRegionChip(btn.dataset.region);
-  });
 
   wizardBackBtn.addEventListener("click", () => {
     if (wizardStepIndex > 0) {

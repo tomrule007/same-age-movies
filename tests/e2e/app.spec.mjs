@@ -4,7 +4,7 @@ import { getRelativeTestDates, mockTmdb, seedPeopleAndRegion } from "./fixtures/
 const dates = getRelativeTestDates();
 
 test.describe("Same Age Movies E2E", () => {
-  test("first-time splash and 3-step onboarding wizard populate the feed", async ({ page }) => {
+  test("first-time splash and 2-step onboarding wizard populate the feed", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
@@ -22,14 +22,13 @@ test.describe("Same Age Movies E2E", () => {
     await page.locator("#wizard-adult-birthday select[aria-label='Year']").selectOption(dates.adultYear);
     await page.locator("#wizard-next-btn").click();
 
-    // Step 2: Kid birthday
+    // Step 2: Kid birthday — final step (region is auto-detected, no step 3)
+    await expect(page.locator(".wizard-step-dot")).toHaveCount(2);
+    await expect(page.locator("#wizard-region-list")).toHaveCount(0);
     await page.locator("#wizard-kid-name").fill("Maya");
     await page.locator("#wizard-kid-birthday select[aria-label='Month']").selectOption(dates.kidMonth);
     await page.locator("#wizard-kid-birthday select[aria-label='Year']").selectOption(dates.kidYear);
-    await page.locator("#wizard-next-btn").click();
-
-    // Step 3: Region selection (defaults to US) and finish
-    await expect(page.locator("#wizard-region-list")).toBeVisible();
+    await expect(page.locator("#wizard-next-btn")).toHaveText("Let's go →");
     await page.locator("#wizard-next-btn").click();
 
     // Wizard closes, navbar & feed load
@@ -153,23 +152,35 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator(".movie-card", { hasText: "Little Comet" })).toHaveCount(0);
     await expect(page.locator(".movie-card", { hasText: "Quiet Lanterns" })).toHaveCount(0);
 
-    // Switch to "Popular" (minVotes 800)
-    await page.locator("#density-menu-btn").click();
-    await page.locator("#density-dropdown button[data-density='popular']").click();
+    // No navbar density selector or quick rating chips anymore
+    await expect(page.locator("#density-menu-btn")).toHaveCount(0);
+    await expect(page.locator("#quick-rating-toggle")).toHaveCount(0);
+
+    // Switch to "Popular" (minVotes 800) in Settings > Display & filters
+    await page.locator("#menu-btn").click();
+    await expect(page.locator("#menu-panel")).toBeVisible();
+    await page.locator("details.advanced-settings summary").click();
+    await page.locator("#density-toggle button[data-density='popular']").click();
+    await page.locator("#menu-save-btn").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
     await expect(page.locator(".movie-card", { hasText: "Little Comet" })).toBeVisible();
     await expect(page.locator(".movie-card", { hasText: "Quiet Lanterns" })).toHaveCount(0);
 
     // Switch to "Everything" (minVotes 0)
-    await page.locator("#density-menu-btn").click();
-    await page.locator("#density-dropdown button[data-density='all']").click();
+    await page.locator("#menu-btn").click();
+    await expect(page.locator("#menu-panel")).toBeVisible();
+    await page.locator("#density-toggle button[data-density='all']").click();
+    await page.locator("#menu-save-btn").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
     await expect(page.locator(".movie-card", { hasText: "Quiet Lanterns" })).toBeVisible();
 
     // Toggle PG-13 rating off in Settings > Display & filters
     await expect(page.locator(".movie-card", { hasText: "Midnight Compass" })).toBeVisible();
     await page.locator("#menu-btn").click();
-    await page.locator("details.advanced-settings summary").click();
+    await expect(page.locator("#menu-panel")).toBeVisible();
     await page.locator("#rating-toggle button[data-rating='PG-13']").click();
     await page.locator("#menu-save-btn").click();
+    await expect(page.locator("#menu-panel")).toBeHidden();
     await expect(page.locator(".movie-card", { hasText: "Midnight Compass" })).toHaveCount(0);
   });
 
@@ -215,7 +226,7 @@ test.describe("Same Age Movies E2E", () => {
     expect(page.url()).not.toContain("m=1001");
   });
 
-  test("wizard validates dates, supports Back, region search/change, and default names", async ({ page }) => {
+  test("wizard validates dates, supports Back, auto-detects region, and default names", async ({ page }) => {
     const { discoverRequests } = await mockTmdb(page, dates);
     await page.goto("/");
 
@@ -248,25 +259,39 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator("#wizard-kid-error")).toBeVisible();
     await page.locator("#wizard-kid-birthday select[aria-label='Month']").selectOption(dates.kidMonth);
     await page.locator("#wizard-kid-birthday select[aria-label='Year']").selectOption(dates.kidYear);
-    await page.locator("#wizard-next-btn").click();
-    await expect(page.locator(".wizard-panel[data-panel='2']")).toBeVisible();
-
-    // Region search filters the chips; picking GB marks it active
-    await page.locator("#wizard-region-search").fill("united king");
-    await expect(page.locator("#wizard-region-list button[data-region='GB']")).toBeVisible();
-    await expect(page.locator("#wizard-region-list button[data-region='US']")).toHaveCount(0);
-    await page.locator("#wizard-region-list button[data-region='GB']").click();
-    await expect(page.locator("#wizard-region-list button[data-region='GB']")).toHaveClass(/active/);
-
+    // Kid step is the final step — no region step
+    await expect(page.locator(".wizard-step-dot")).toHaveCount(2);
+    await expect(page.locator("#wizard-next-btn")).toHaveText("Let's go →");
     await page.locator("#wizard-next-btn").click();
     await expect(page.locator("#wizard-overlay")).toBeHidden();
     await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
     await expect(page.locator("#comparison-summary")).toContainText("You");
     await expect(page.locator("#comparison-summary")).toContainText("Kid");
-    expect(await page.evaluate(() => localStorage.getItem("region"))).toBe("GB");
+    // Region auto-detected from locale (en-US in the test browser)
     expect(
-      discoverRequests.some((url) => url.searchParams.get("certification_country") === "GB")
+      discoverRequests.some((url) => url.searchParams.get("certification_country") === "US")
     ).toBe(true);
+
+    // Region can still be changed in Settings, with search
+    await page.locator("#menu-btn").click();
+    await page.locator("details.advanced-settings summary").click();
+    await expect(page.locator("#region-row-current")).toContainText("United States");
+    await page.locator("#region-row").click();
+    await page.locator("#region-modal-search").fill("united king");
+    await expect(page.locator("#region-modal-list button[data-region='GB']")).toBeVisible();
+    await expect(page.locator("#region-modal-list button[data-region='US']")).toHaveCount(0);
+    const requestsBeforeRegionChange = discoverRequests.length;
+    await page.locator("#region-modal-list button[data-region='GB']").click();
+    await expect(page.locator("#region-panel")).toBeHidden();
+    await expect(page.locator("#region-row-current")).toContainText("United Kingdom");
+    expect(await page.evaluate(() => localStorage.getItem("region"))).toBe("GB");
+    await expect
+      .poll(() =>
+        discoverRequests
+          .slice(requestsBeforeRegionChange)
+          .some((url) => url.searchParams.get("certification_country") === "GB")
+      )
+      .toBe(true);
   });
 
   test("settings manages people: add, rename, switch selection, delete, and menu error", async ({ page }) => {
@@ -348,7 +373,7 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator("#menu-panel")).toBeVisible();
   });
 
-  test("settings display options: cards per screen, density, region change, and share app", async ({ page }) => {
+  test("settings display options: single-card feed, density, region change, and share app", async ({ page }) => {
     const { discoverRequests } = await mockTmdb(page, dates);
     await seedPeopleAndRegion(page, dates);
 
@@ -356,19 +381,20 @@ test.describe("Same Age Movies E2E", () => {
     await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
     await expect(page.locator("#feed")).toHaveClass(/single-card/);
 
+    // A stored 2-card preference from older versions is overridden:
+    // feed stays single-card and the preference is migrated to "1"
+    await page.evaluate(() => localStorage.setItem("cardsPerScreen", "2"));
+    await page.reload();
+    await expect(page.locator(".movie-card", { hasText: "Starlight Meadow" })).toBeVisible();
+    await expect(page.locator("#feed")).toHaveClass(/single-card/);
+    expect(await page.evaluate(() => localStorage.getItem("cardsPerScreen"))).toBe("1");
+    await expect(page.locator("#size-two")).toHaveCount(0);
+    await expect(page.locator("#size-one")).toHaveCount(0);
+
     await page.locator("#menu-btn").click();
     await page.locator("details.advanced-settings summary").click();
 
-    // Cards per screen: 2 (compact) then back to 1 (bigger), persisted
-    await page.locator("#size-two").click();
-    await expect(page.locator("#feed")).not.toHaveClass(/single-card/);
-    await expect(page.locator("#size-two")).toHaveClass(/active/);
-    expect(await page.evaluate(() => localStorage.getItem("cardsPerScreen"))).toBe("2");
-    await page.locator("#size-one").click();
-    await expect(page.locator("#feed")).toHaveClass(/single-card/);
-    expect(await page.evaluate(() => localStorage.getItem("cardsPerScreen"))).toBe("1");
-
-    // Settings density toggle (separate from the navbar dropdown)
+    // Settings density toggle
     await expect(page.locator(".movie-card", { hasText: "Quiet Lanterns" })).toHaveCount(0);
     await page.locator("#density-toggle button[data-density='all']").click();
     await expect(page.locator("#density-toggle button[data-density='all']")).toHaveClass(/active/);
@@ -507,12 +533,14 @@ test.describe("Same Age Movies E2E", () => {
 
     // Toggle buttons expose pressed state
     await page.locator("details.advanced-settings summary").click();
-    await expect(page.locator("#size-one")).toHaveAttribute("aria-pressed", "true");
-    await page.locator("#size-two").click();
-    await expect(page.locator("#size-two")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#size-one")).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("#density-toggle button[data-density='top']")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("#quick-rating-toggle button[data-rating='G']")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#density-toggle button[data-density='popular']").click();
+    await expect(page.locator("#density-toggle button[data-density='popular']")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#density-toggle button[data-density='top']")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#rating-toggle button[data-rating='G']")).toHaveAttribute("aria-pressed", "true");
+    // Simplified chrome: no navbar density selector or quick rating chips
+    await expect(page.locator("#density-menu-btn")).toHaveCount(0);
+    await expect(page.locator("#quick-rating-toggle")).toHaveCount(0);
 
     // Closing removes inert and restores focus to the opener
     await page.locator("#menu-close").click();
