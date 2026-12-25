@@ -121,24 +121,6 @@
       <span class="site-name">Same-Age<br><b>Movies</b></span>
     </div>
     <div class="header-actions">
-      <div class="density-nav-wrap">
-        <button class="icon-btn density-top-btn" id="density-menu-btn"
-          aria-label="Choose movie selection" title="Movie selection"
-          aria-haspopup="true" aria-expanded="false" aria-controls="density-dropdown">
-          <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <path d="m4 8 18-4 2 7-18 4-2-7Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
-            <path d="m7 7 3 5M14 5.5l3 5M21 4l2.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            <path d="M5 14h19v10H5z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
-            <path d="M9 18h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-          </svg>
-          <span class="density-current-label" id="density-current-label">Top hits</span>
-        </button>
-        <div class="density-dropdown hidden" id="density-dropdown"
-          role="menu" aria-label="Movie selection options">
-          <div class="density-dropdown-title">Show movies</div>
-          <div id="density-dropdown-options"></div>
-        </div>
-      </div>
       <button class="icon-btn favorites-top-btn" id="favorites-btn" aria-label="Open saved movies" title="Saved movies">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
         <span id="favorites-count" class="favorites-count" aria-label="Saved movie count">0</span>
@@ -154,10 +136,6 @@
     <span class="vs">vs</span>
     <select id="kid-select" aria-label="Choose child"></select>
     <button type="button" class="comparison-done-btn" id="comparison-done-btn">Done</button>
-  </div>
-  <div class="quick-filters" role="group" aria-label="Filter by rating">
-    <span class="qf-label">Ratings</span>
-    <div class="qf-chips" id="quick-rating-toggle"></div>
   </div>
 </header>
 <button type="button" id="saved-btn" hidden aria-hidden="true" tabindex="-1"><span id="saved-count">0</span></button>
@@ -204,14 +182,6 @@
 
     <details class="advanced-settings">
       <summary>Display &amp; filters</summary>
-
-      <div class="menu-section">
-        <div class="toggle-label">Cards per screen</div>
-        <div class="toggle">
-          <button type="button" id="size-two" aria-pressed="false">2 (compact)</button>
-          <button type="button" id="size-one" class="active" aria-pressed="true">1 (bigger)</button>
-        </div>
-      </div>
 
       <div class="menu-section">
         <div class="toggle-label">Region</div>
@@ -355,13 +325,10 @@
       <div class="wizard-step-dot" data-step-dot="0">1</div>
       <div class="wizard-step-line" data-step-line="0"></div>
       <div class="wizard-step-dot" data-step-dot="1">2</div>
-      <div class="wizard-step-line" data-step-line="1"></div>
-      <div class="wizard-step-dot" data-step-dot="2">3</div>
     </div>
     <div class="wizard-step-labels">
       <span>You</span>
       <span>Your kid</span>
-      <span>Region</span>
     </div>
 
     <div class="wizard-panel" data-panel="0">
@@ -386,16 +353,6 @@
       </div>
       <div class="my-picker wizard-picker" id="wizard-kid-birthday"></div>
       <div class="wizard-error hidden" id="wizard-kid-error">Please pick a month and year to continue.</div>
-    </div>
-
-    <div class="wizard-panel hidden" data-panel="2">
-      <div class="wizard-emoji">🌍</div>
-      <h2 class="wizard-title">Which region?</h2>
-      <p class="wizard-sub">We'll match movie ratings and release dates to your country.</p>
-      <input type="search" id="wizard-region-search" class="light-input region-search-input" placeholder="Search countries..." aria-label="Search countries" autocomplete="off" enterkeyhint="search">
-      <div class="wizard-region-scroll">
-        <div id="wizard-region-list" class="region-chip-list"></div>
-      </div>
     </div>
 
     <div class="wizard-actions">

@@ -26,13 +26,7 @@ export const newKidAdd = document.getElementById("new-kid-add");
 export const feedEl = document.getElementById("feed");
 export const scrollHintEl = document.getElementById("scroll-hint");
 export const ratingToggleEl = document.getElementById("rating-toggle");
-export const quickRatingEl = document.getElementById("quick-rating-toggle");
-export const densityDropdown = document.getElementById("density-dropdown");
-export const densityDropdownOptions = document.getElementById("density-dropdown-options");
-export const densityMenuBtn = document.getElementById("density-menu-btn");
 export const densityToggleEl = document.getElementById("density-toggle");
-export const sizeTwoBtn = document.getElementById("size-two");
-export const sizeOneBtn = document.getElementById("size-one");
 export const detailModal = document.getElementById("detail-modal");
 export const splashOverlay = document.getElementById("splash-overlay");
 export const splashStartBtn = document.getElementById("splash-start-btn");
@@ -68,8 +62,6 @@ export const wizardBackBtn = document.getElementById("wizard-back-btn");
 export const wizardPanels = Array.from(document.querySelectorAll(".wizard-panel"));
 export const wizardDots = Array.from(document.querySelectorAll(".wizard-step-dot"));
 export const wizardLines = Array.from(document.querySelectorAll(".wizard-step-line"));
-export const wizardRegionSearch = document.getElementById("wizard-region-search");
-export const wizardRegionList = document.getElementById("wizard-region-list");
 export const detailHandle = document.querySelector("#detail-head .detail-handle");
 
 // Drag the handle area down to dismiss. The content below scrolls natively,
