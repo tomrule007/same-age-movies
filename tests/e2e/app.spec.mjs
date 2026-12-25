@@ -480,10 +480,12 @@ test.describe("Same Age Movies E2E", () => {
     await scrollFeedTo("bottom");
     await expect(page.locator("#scroll-return-btn")).toBeVisible();
     await page.locator("#scroll-return-btn").click();
+    // Smooth scroll over taller single cards can take a while on slow CI
+    // runners; give it room to settle on the origin card.
     await expect
       .poll(
         async () => Math.abs((await feed.evaluate((el) => el.scrollTop)) - originScrollTop),
-        { timeout: 5000 }
+        { timeout: 15000 }
       )
       .toBeLessThan(50);
 
